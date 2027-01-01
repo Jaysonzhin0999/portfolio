@@ -1,5 +1,7 @@
 # Jayson Banjawan: portfolio
 
+[![examples-tests](https://github.com/Jaysonzhin0999/portfolio/actions/workflows/tests.yml/badge.svg)](https://github.com/Jaysonzhin0999/portfolio/actions/workflows/tests.yml)
+
 Software engineer working across Angular, Python, SQL Server and AWS, with a focus on automation and AI-assisted development. This repo collects write-ups, tested examples and an interactive demo of my work.
 
 **Contact:** Jaysonzhin09@gmail.com | [LinkedIn](https://www.linkedin.com/in/jayson-banjawan-0b847b28b) | Manila, Philippines
