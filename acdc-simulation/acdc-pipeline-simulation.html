@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AC/DC: Pipeline Simulation</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;font-size:14px;color:#201f1e;background:#f3f2f1;display:flex;flex-direction:column;overflow:hidden}
+.mono{font-family:'Cascadia Code','Cascadia Mono',Consolas,'Courier New',monospace}
+
+/* ── suite strip ── */
+.suite{background:linear-gradient(135deg,#0b2545,#13518f);color:#fff;height:44px;display:flex;align-items:center;gap:14px;padding:0 14px;flex-shrink:0}
+.brand{font-size:13px;font-weight:700;white-space:nowrap}.brand b{color:#5ab4ff}
+.tabs-nav{display:flex;gap:4px}
+.nt{background:transparent;color:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:5px 14px;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:inherit}
+.nt:hover{color:#fff;background:rgba(255,255,255,.1)}
+.nt.active{color:#fff;background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.4)}
+.nt i{font-style:normal;font-size:10px;background:#f0b429;color:#201f1e;border-radius:8px;padding:0 6px;font-weight:800;display:none}
+.nt i.show{display:inline-block}
+.prog{display:flex;align-items:center;gap:3px;margin-left:auto;overflow:hidden}
+.pg{font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.55);white-space:nowrap}
+.pg.done{background:rgba(74,222,128,.2);color:#86efac}
+.pg.now{background:#f0b429;color:#201f1e}
+.pg.opt{background:transparent;border:1px dashed rgba(255,255,255,.4)}
+.pg.opt.done{border-style:solid;border-color:rgba(74,222,128,.5);background:rgba(74,222,128,.2)}
+.rl-st{margin-left:auto;font-size:10px;font-weight:700;color:#107c10;white-space:nowrap;padding-left:6px}.rl-st.plan{color:#8a8886}
+.pg-sep{color:rgba(255,255,255,.3);font-size:10px}
+.actor{font-size:11px;color:#bcd7f5;white-space:nowrap;min-width:130px;text-align:right}
+.reset{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+.reset:hover{background:rgba(255,255,255,.2)}
+.view{display:none;flex:1;min-height:0;flex-direction:column}
+.view.active{display:flex}
+
+/* ── ADO chrome (light) ── */
+.ado-topbar{background:#1b1a19;height:40px;display:flex;align-items:center;padding:0 16px;gap:8px;flex-shrink:0}
+.ado-logo{display:flex;align-items:center;gap:7px;color:#fff;font-size:12px;font-weight:600}
+.ado-sep{width:1px;height:18px;background:rgba(255,255,255,.15);margin:0 2px}
+.ado-org{color:rgba(255,255,255,.75);font-size:12px}.ado-proj{color:rgba(255,255,255,.45);font-size:12px}
+.ado-search{margin-left:18px;background:#323130;border-radius:3px;padding:4px 12px;font-size:11px;color:#a19f9d;min-width:220px}
+.ado-user{margin-left:auto;width:28px;height:28px;border-radius:50%;background:#5c2d91;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ado-main{flex:1;display:flex;overflow:hidden;min-height:0}
+.leftnav{width:48px;background:#fff;border-right:1px solid #edebe9;display:flex;flex-direction:column;align-items:center;padding:8px 0;flex-shrink:0}
+.nav-i{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:#605e5c;font-size:16px;cursor:pointer;margin-bottom:2px;position:relative}
+.nav-i:hover{background:#f3f2f1}
+.nav-i.active{color:#0078d4;background:#eff6fc}
+.nav-i.active::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;background:#0078d4;border-radius:0 2px 2px 0}
+.content{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.crumb{background:#fff;border-bottom:1px solid #edebe9;height:36px;display:flex;align-items:center;padding:0 20px;gap:6px;font-size:12px;color:#605e5c;flex-shrink:0}
+.crumb a{color:#0078d4;text-decoration:none}.crumb .sep{color:#c8c6c4}.crumb .cur{color:#201f1e;font-weight:600}
+
+/* ── board ── */
+.sprint-hd{background:#fff;border-bottom:1px solid #edebe9;padding:10px 20px;display:flex;align-items:center;gap:20px;flex-shrink:0;flex-wrap:wrap}
+.sh-name{font-size:15px;font-weight:700}.sh-dates{font-size:12px;color:#605e5c}
+.sh-prog{display:flex;flex-direction:column;gap:3px;min-width:160px}
+.sh-bar{height:4px;background:#edebe9;border-radius:2px;overflow:hidden}.sh-fill{height:100%;background:#0078d4}
+.sh-lbl{font-size:11px;color:#a19f9d}
+.sh-stats{display:flex;gap:16px;margin-left:auto}
+.sh-stat{display:flex;flex-direction:column;align-items:center}
+.sh-n{font-size:16px;font-weight:700;line-height:1}.sh-sl{font-size:10px;color:#a19f9d;text-transform:uppercase;letter-spacing:.04em}
+.board-tb{background:#fff;border-bottom:1px solid #edebe9;height:40px;display:flex;align-items:center;padding:0 20px;gap:12px;flex-shrink:0}
+.tb-pick{font-size:12px;font-weight:600;padding:3px 8px;border:1px solid #edebe9;border-radius:2px}
+.tb-f{font-size:12px;color:#605e5c;padding:3px 8px}
+.tb-hint{margin-left:auto;font-size:11px;color:#a19f9d}
+.board{flex:1;display:flex;overflow-x:auto;background:#f3f2f1;min-height:0}
+.col{min-width:230px;flex:1;display:flex;flex-direction:column;border-right:1px solid #edebe9}
+.col:last-child{border-right:none}
+.col-hd{padding:10px 14px 9px;font-size:11px;font-weight:700;color:#605e5c;text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;justify-content:space-between;background:#fff;border-bottom:1px solid #edebe9;border-top:3px solid #8a8886;flex-shrink:0}
+.col-hd.ready{border-top-color:#0078d4}.col-hd.dev{border-top-color:#ca5010}.col-hd.done{border-top-color:#107c10}
+.col-c{padding:1px 7px;border-radius:8px;font-size:11px;font-weight:700;background:#f3f2f1}
+.col-body{flex:1;padding:10px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.card{background:#fff;border:1px solid #edebe9;border-left:3px solid #009ccc;border-radius:4px;padding:10px 12px;box-shadow:0 1.6px 3.6px rgba(0,0,0,.06)}
+.card.dim{opacity:.5;border-left-color:#c8c6c4}
+.card.main{cursor:pointer;border-left-color:#0078d4;box-shadow:0 0 0 2px rgba(0,120,212,.15),0 1.6px 3.6px rgba(0,0,0,.08);transition:box-shadow .15s}
+.card.main:hover{box-shadow:0 0 0 2px rgba(0,120,212,.35),0 3px 12px rgba(0,0,0,.12)}
+.card.main.acdc{border-left-color:#16a34a}
+.card-top{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.wi-ic{width:14px;height:14px;background:#009ccc;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:900}
+.c-id{font-size:11px;color:#0078d4;font-weight:600}
+.c-pts{margin-left:auto;font-size:10px;font-weight:700;background:#f3f2f1;color:#605e5c;padding:1px 6px;border-radius:8px}
+.c-title{font-size:13px;font-weight:600;margin-bottom:3px;line-height:1.35}
+.c-desc{font-size:11px;color:#a19f9d;line-height:1.45;margin-bottom:8px}
+.c-foot{display:flex;align-items:center;justify-content:space-between}
+.c-av{width:22px;height:22px;border-radius:50%;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;background:#5c2d91}
+.c-tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:2px;background:#eff6fc;color:#0078d4}
+.c-tag.dev{background:#fff4f0;color:#ca5010}.c-tag.done{background:#dff6dd;color:#107c10}.c-tag.bk{background:#f3f2f1;color:#605e5c}
+.c-strip{margin-top:9px;padding-top:8px;border-top:1px solid #edebe9;display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:10.5px;font-weight:700;border-radius:2px;padding:2px 7px;background:#f3eeff;color:#5c2d91;border:1px solid #e8d5ff}
+.chip.g{background:#f0faf0;color:#107c10;border-color:#bdda9b}.chip.b{background:#eff6fc;color:#0078d4;border-color:#c7e0f4}
+.open-hint{margin-top:8px;font-size:11px;color:#0078d4;font-weight:600}
+
+/* ── modal ── */
+@keyframes mIn{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes flashIn{from{opacity:0;background:#d7f5df}to{opacity:1}}
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:500;padding:30px 20px;overflow-y:auto}
+.backdrop.open{display:flex}
+.modal{background:#fff;width:100%;max-width:940px;border-radius:4px;box-shadow:0 14px 50px rgba(0,0,0,.4);animation:mIn .2s ease both}
+.m-hd{border-bottom:1px solid #edebe9;padding:12px 18px}
+.m-crumb{display:flex;align-items:center;gap:7px;font-size:12px;margin-bottom:8px}
+.m-crumb .close{margin-left:auto;width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:#605e5c;cursor:pointer;border-radius:2px}
+.m-crumb .close:hover{background:#f3f2f1}
+.m-title{font-size:21px;font-weight:600}
+.m-banner{display:flex;align-items:center;gap:8px;background:#f0faf0;border-bottom:1px solid #bdda9b;padding:7px 18px;font-size:12px;color:#245c24}
+.m-body{display:grid;grid-template-columns:1fr 290px}
+.m-left{padding:16px 20px;min-width:0}
+.m-right{border-left:1px solid #edebe9;background:#faf9f8;padding:14px 16px}
+.m-meta{display:flex;gap:20px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #edebe9}
+.m-f{display:flex;flex-direction:column;gap:2px}.m-fl{font-size:10.5px;color:#a19f9d}.m-fv{font-size:12.5px}
+.st{display:inline-flex;align-items:center;gap:5px;background:#eff6fc;color:#0078d4;border:1px solid #c7e0f4;border-radius:2px;padding:1px 8px;font-weight:600}
+.st::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.st.dev{background:#fff4f0;color:#ca5010;border-color:#f4cdb8}.st.done{background:#dff6dd;color:#107c10;border-color:#bdda9b}
+.m-sec{margin-bottom:16px}
+.m-sl{font-size:12px;font-weight:700;padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid #edebe9;display:flex;align-items:center}
+.m-sl .tag{margin-left:auto;font-size:10px;font-weight:700;background:#f3eeff;color:#5c2d91;border:1px solid #e8d5ff;border-radius:2px;padding:1px 7px}
+.m-desc{font-size:13px;color:#444;line-height:1.7}
+.ac-list{list-style:none;display:flex;flex-direction:column;gap:5px}
+.ac-item{font-size:12.5px;color:#444;padding:7px 10px;background:#faf9f8;border-radius:2px;border-left:2px solid #c8c6c4;display:flex;align-items:flex-start;gap:7px;line-height:1.55}
+.ac-item::before{content:'□';color:#a19f9d;flex-shrink:0;font-size:11px;margin-top:2px}
+.ac-item.ok{background:#f6fff4;border-left-color:#16a34a}.ac-item.ok::before{content:'✓';color:#16a34a}
+.ac-item.warn{background:#fffbf0;border-left-color:#ca5010}.ac-item.warn::before{content:'!';color:#ca5010;font-weight:800}
+.ac-score{margin-left:auto;flex-shrink:0;font-size:10px;font-weight:700;font-family:Consolas,monospace;color:#605e5c;white-space:nowrap}
+.disc-empty{font-size:12px;color:#a19f9d;font-style:italic}
+.cmt{border:1px solid #e8d5ff;border-radius:4px;overflow:hidden;margin-bottom:10px;animation:flashIn .5s ease both}
+.cmt-hd{background:#f8f3ff;border-bottom:1px solid #e8d5ff;padding:8px 12px;display:flex;align-items:center;gap:10px}
+.cmt-av{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#0b2545,#13518f);display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700}
+.cmt-au{font-size:12px;font-weight:700;color:#5c2d91}.cmt-when{font-size:11px;color:#a19f9d}
+.cmt-bot{margin-left:auto;font-size:10px;font-weight:700;padding:1px 7px;border-radius:2px;background:#13518f;color:#fff}
+.cmt-body{padding:11px 12px;font-size:12px;color:#444;line-height:1.65;white-space:pre-wrap}
+.rail-h{font-size:11px;font-weight:700;color:#605e5c;text-transform:uppercase;letter-spacing:.04em;margin:0 0 8px}.rail-sec{margin-bottom:16px}
+.rail-field{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #efefef;font-size:12px}.rail-field .k{color:#a19f9d}
+.rail-empty{font-size:12px;color:#a19f9d;font-style:italic}
+.rail-link{display:flex;align-items:center;gap:7px;padding:7px 8px;border:1px solid #edebe9;border-radius:2px;font-size:12px;margin-bottom:6px;background:#fff;cursor:pointer}
+.rail-link:hover{border-color:#c7e0f4;background:#eff6fc}
+.rl-ic{width:15px;height:15px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:900;flex-shrink:0}
+.rl-id{color:#0078d4;font-weight:600;white-space:nowrap;flex-shrink:0}.rl-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* ── PR page ── */
+.pr-scroll{flex:1;overflow-y:auto;background:#f5f5f5}
+.pr-picker{background:#eaeaea;border-bottom:1px solid #e0e0e0;padding:6px 20px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pp-l{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#808080}
+.pp-chip{font-size:12px;color:#605e5c;background:#fff;border:1px solid #d6d6d6;border-radius:20px;padding:3px 11px;cursor:pointer}
+.pp-chip.active{background:#deecf9;border-color:#a9d3f2;color:#005a9e;font-weight:600}
+.pp-chip.off{opacity:.45;cursor:default}
+.page{max-width:1120px;margin:0 auto;padding:14px 20px 90px}
+.pr-empty{background:#fff;border:1px dashed #c8c6c4;border-radius:4px;padding:50px 20px;text-align:center;color:#605e5c;font-size:13px;line-height:1.8}
+.pr-head{background:#fff;border:1px solid #e0e0e0;border-bottom:none;border-radius:4px 4px 0 0;padding:16px 20px 0}
+.pr-title-row{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px}
+.pr-title{font-size:20px;font-weight:600;flex:1;line-height:1.3}.pr-title .num{color:#797775;font-weight:400}
+.pr-actions{display:flex;gap:6px;flex-shrink:0}
+.ado-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 16px;border-radius:2px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid;white-space:nowrap;font-family:inherit}
+.btn-approve{background:#ecfaef;color:#0e6b0e;border-color:#92c353}.btn-approve.voted{background:#0e6b0e;color:#fff;border-color:#0e6b0e}
+.btn-complete{background:#0078d4;color:#fff;border-color:#0078d4}
+.btn-complete.pulse{animation:cbpulse 1.2s ease-in-out infinite}
+@keyframes cbpulse{0%,100%{box-shadow:0 0 0 0 rgba(0,120,212,.55)}60%{box-shadow:0 0 0 7px rgba(0,120,212,0)}}
+.ado-btn:disabled{opacity:.5;cursor:default}
+.pr-sub{display:flex;align-items:center;gap:8px;font-size:13px;color:#605e5c;margin-bottom:12px;flex-wrap:wrap}
+.pr-status{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#0e6b0e;background:#ecfaef;border:1px solid #b6d59a;border-radius:2px;padding:2px 9px}
+.pr-status::before{content:'';width:8px;height:8px;border-radius:50%;background:#107c10}
+.pr-status.merged{color:#5c2d91;background:#f3eaff;border-color:#d8b4fe}.pr-status.merged::before{background:#7b2db5}
+.pr-branches{display:flex;align-items:center;gap:8px;font-size:12px;color:#605e5c;padding-bottom:12px}
+.branch-pill{background:#f3f2f1;border:1px solid #e0e0e0;border-radius:3px;padding:3px 9px;font-family:Consolas,monospace;font-size:11.5px;color:#323130}
+.pr-tabs{background:#fff;border:1px solid #e0e0e0;border-top:none;border-bottom:2px solid #e0e0e0;display:flex;padding:0 16px}
+.pr-tab{font-size:13px;color:#605e5c;padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px}
+.pr-tab.active{color:#0078d4;border-bottom-color:#0078d4;font-weight:600}
+.pr-tab .cnt{color:#a19f9d;font-size:11px;margin-left:3px}
+.pr-body{display:grid;grid-template-columns:1fr 300px;background:#fff;border:1px solid #e0e0e0;border-top:none;border-radius:0 0 4px 4px}
+.pr-main{padding:18px 20px;min-width:0}
+.pr-side{border-left:1px solid #edebe9;background:#faf9f8;padding:16px}
+.complete-banner{background:#f6fff4;border:1px solid #bdda9b;border-left:3px solid #107c10;border-radius:4px;padding:11px 15px;margin-bottom:12px;font-size:13px;color:#245c24;display:flex;align-items:center;gap:10px}
+.sec{margin-bottom:20px}.sec-h{font-size:12px;font-weight:700;margin-bottom:8px}
+.desc{font-size:13px;color:#444;line-height:1.7}.desc ul{margin:6px 0 0 18px}.desc li{margin-bottom:3px}
+.desc code{font-family:Consolas,monospace;font-size:12px;background:#f3f2f1;padding:1px 5px;border-radius:3px;color:#5c2d91}
+.desc h4{font-size:12px;font-weight:700;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.03em}
+.sprint-tag{display:inline-block;font-family:Consolas,monospace;font-size:11px;background:#f3eeff;color:#5c2d91;border:1px solid #e8d5ff;border-radius:3px;padding:2px 8px;margin-bottom:8px;font-weight:700}
+.fgroup{margin-bottom:14px}.fgroup-h{font-size:11px;font-weight:700;color:#13518f;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.frow{display:flex;align-items:center;gap:8px;font-size:12px;font-family:Consolas,monospace;padding:4px 6px}
+.fbadge{font-size:9px;font-weight:800;padding:0 4px;border-radius:2px}.fb-new{background:#dff6dd;color:#107c10}.fb-mod{background:#fff4ce;color:#8a6116}
+.fname{flex:1}.fadd{color:#107c10;font-size:11px}
+.side-sec{margin-bottom:20px}.side-h{font-size:11px;font-weight:700;color:#605e5c;text-transform:uppercase;letter-spacing:.05em;margin-bottom:9px}
+.rev{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.rev-av{width:28px;height:28px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;position:relative;flex-shrink:0}
+.rev-vote{position:absolute;bottom:-2px;right:-2px;width:14px;height:14px;border-radius:50%;font-size:9px;display:flex;align-items:center;justify-content:center;border:2px solid #faf9f8}
+.v-ok{background:#107c10;color:#fff}.v-warn{background:#f0b429;color:#fff}.v-none{background:#c8c6c4;color:#fff}
+.rev-name{font-size:12.5px}.rev-role{font-size:11px;color:#a19f9d}
+.policy{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 0}
+.pol-ic{width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;flex-shrink:0}
+.pol-ok{background:#107c10;color:#fff}.pol-warn{background:#f0b429;color:#fff}.pol-info{background:#eff6fc;color:#0078d4;border:1px solid #c7e0f4}
+.pol-t .s{color:#a19f9d;font-size:11px}
+.ptag{display:inline-block;font-size:11px;background:#f3f2f1;color:#605e5c;border:1px solid #e0e0e0;border-radius:2px;padding:2px 8px;margin:0 4px 4px 0}
+
+/* ── VS Code ── */
+#v-run{background:#1e1e1e;color:#ccc;font-size:13px}
+.titlebar{background:#3c3c3c;height:32px;display:flex;align-items:center;padding:0 10px;gap:8px;flex-shrink:0;border-bottom:1px solid #2a2a2a}
+.tl-dots{display:flex;gap:7px}.tl-dot{width:12px;height:12px;border-radius:50%}
+.tl-menu{display:flex;gap:14px;margin-left:8px;font-size:.72rem;color:#ccc}
+.tl-title{flex:1;text-align:center;font-size:.72rem;color:#999}
+.runctx{background:#2d2d30;border-bottom:1px solid #1a1a1a;min-height:40px;display:flex;align-items:center;gap:8px;padding:5px 12px;flex-wrap:wrap;flex-shrink:0}
+.rc-l{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#8a8a8a}
+.rc-chip{font-size:.74rem;color:#bbb;background:#3a3a3d;border:1px solid #4a4a4e;border-radius:5px;padding:3px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-family:Consolas,monospace}
+.rc-chip:hover{background:#45454a;color:#fff}
+.rc-chip.sel{background:rgba(19,81,143,.45);border-color:#4da8f5;color:#e0f0ff;font-weight:700}
+.rc-chip.done{color:#86efac}.rc-chip.lock{opacity:.55}
+.rc-who{font-size:.62rem;color:#8a8a8a;font-family:'Segoe UI',sans-serif}
+.rc-run{margin-left:auto;background:#13518f;color:#fff;border:none;border-radius:4px;padding:5px 14px;font-size:.72rem;font-weight:700;cursor:pointer;font-family:'Segoe UI',sans-serif}
+.rc-run:hover{background:#1a6bbd}
+.vs-main{flex:1;display:flex;overflow:hidden;min-height:0}
+.activitybar{width:48px;background:#333;flex-shrink:0;display:flex;flex-direction:column;align-items:center;padding-top:6px}
+.act{width:48px;height:44px;display:flex;align-items:center;justify-content:center;color:#858585;font-size:20px;position:relative}
+.act.active{color:#fff}.act.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:2px;background:#fff}
+.act .badge{position:absolute;bottom:7px;right:6px;background:#007acc;color:#fff;font-size:9px;font-weight:700;min-width:15px;height:15px;border-radius:8px;display:none;align-items:center;justify-content:center;padding:0 3px}
+.sidebar{width:250px;background:#252526;flex-shrink:0;display:flex;flex-direction:column;overflow:hidden}
+.sb-hd{font-size:.68rem;letter-spacing:.08em;color:#bbb;text-transform:uppercase;padding:10px 16px 6px}
+.sb-proj{font-size:.72rem;font-weight:700;color:#ccc;padding:2px 12px 6px}
+.tree{overflow-y:auto;flex:1;padding-bottom:10px}
+.row{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 0;cursor:pointer;font-size:.76rem;color:#ccc;white-space:nowrap}
+.row:hover{background:#2a2d2e}.row.active{background:#37373d}
+.row .ico{flex-shrink:0;width:16px;text-align:center;font-size:.72rem}
+.row .nm{overflow:hidden;text-overflow:ellipsis}
+.row.folder .nm{font-weight:600}
+.row .git{margin-left:auto;font-size:.66rem;font-weight:800;padding-right:8px}
+.git-U,.nm-U{color:#73c991}.git-M,.nm-M{color:#e2c08d}
+@keyframes fileIn{from{background:rgba(115,201,145,.3)}to{background:transparent}}
+.row.flash{animation:fileIn 1.2s ease}
+.row.root{margin-top:6px}.row.root .nm{font-size:.68rem;letter-spacing:.04em}
+.vs-center{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.editor-area{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.etabs{background:#252526;height:35px;display:flex;align-items:stretch;flex-shrink:0;overflow:hidden}
+.etab{display:flex;align-items:center;gap:7px;padding:0 12px;font-size:.74rem;color:#969696;background:#2d2d2d;border-right:1px solid #252526;white-space:nowrap;cursor:pointer}
+.etab.active{background:#1e1e1e;color:#fff;border-top:1px solid #007acc}
+.ebc{height:24px;display:flex;align-items:center;padding:0 16px;font-size:.68rem;color:#888;flex-shrink:0;border-bottom:1px solid #252526}
+.editor{flex:1;overflow:auto;padding:6px 0 30px;background:#1e1e1e}
+.eline{display:flex;font-size:.76rem;line-height:1.5}
+.eln{width:46px;flex-shrink:0;text-align:right;padding-right:16px;color:#6e7681;user-select:none}
+.ecode{white-space:pre;padding-right:20px}
+.eline.added{background:rgba(115,201,145,.12)}.eline.added .eln{background:#2a5b3a;color:#b5e8c8}
+.t-k{color:#c586c0}.t-s{color:#ce9178}.t-c{color:#6a9955}.t-h{color:#569cd6;font-weight:600}.t-b{color:#ce9178;font-weight:700}
+.editor-empty{display:flex;align-items:center;justify-content:center;height:100%;color:#555;font-size:12px;font-family:'Segoe UI',sans-serif}
+.panel{height:44%;min-height:200px;background:#181818;border-top:1px solid #2a2a2a;display:flex;flex-direction:column;flex-shrink:0}
+.panel-tabs{height:32px;display:flex;align-items:center;padding:0 12px;gap:18px;border-bottom:1px solid #2a2a2a;flex-shrink:0}
+.pt{font-size:.68rem;letter-spacing:.05em;text-transform:uppercase;color:#8a8a8a;height:100%;display:flex;align-items:center;border-bottom:1px solid transparent}
+.pt.active{color:#fff;border-bottom-color:#007acc}
+.term-shell{margin-left:auto;font-size:.66rem;color:#6a6a6a}
+.term{flex:1;overflow-y:auto;padding:8px 14px 16px}
+.ln{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:.74rem}
+.ln.user{color:#fff;font-weight:700}.ln.user .pm{color:#7dd3fc}
+.ln.rule{color:#35354a}
+y{color:#e5c07b}g{color:#4ade80}d{color:#6a6a78}w{color:#fff;font-weight:700}c{color:#61afef}m{color:#c586c0}o{color:#ce9178}r{color:#f87171}
+.statusbar{height:24px;background:#13518f;display:flex;align-items:center;padding:0 12px;gap:14px;font-size:.68rem;color:#fff;flex-shrink:0}
+.statusbar .right{margin-left:auto;display:flex;gap:14px}
+.spin{display:inline-block;width:10px;height:10px;border:1.5px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-1px;margin-right:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── MCP bridge ── */
+.mcp-strip{background:#20242b;border-bottom:1px solid #1a1a1a;padding:7px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;font-family:'Segoe UI',sans-serif}
+.mcp-node{border:1px solid #3a4a5e;background:#272c35;border-radius:6px;padding:4px 10px;min-width:150px;transition:all .2s}
+.mcp-node b{display:block;font-size:11.5px;color:#e6edf5;font-weight:700}
+.mcp-node small{display:block;font-size:10px;color:#8b98a9;font-family:Consolas,monospace;white-space:nowrap}
+.mcp-node .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:6px}
+.mcp-node.off{opacity:.5;border-style:dashed}.mcp-node.off .dot{background:#6b7280}
+.mcp-node.hot{border-color:#4da8f5;box-shadow:0 0 0 2px rgba(77,168,245,.3);background:#2a3442}
+.mcp-link{flex:1;min-width:90px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.mcp-lbl{font-size:9.5px;color:#8b98a9;white-space:nowrap}
+.mcp-wire{position:relative;width:100%;height:2px;background:#3a4a5e;border-radius:2px}
+.mcp-wire::after{content:'';position:absolute;top:-3px;left:0;width:8px;height:8px;border-radius:50%;background:#4da8f5;opacity:0}
+.mcp-link.fwd .mcp-wire::after{animation:pkf .26s linear forwards}
+.mcp-link.back .mcp-wire::after{animation:pkb .26s linear forwards}
+.mcp-link.w .mcp-wire::after{background:#f0b429}
+@keyframes pkf{from{left:0;opacity:1}to{left:calc(100% - 8px);opacity:1}}
+@keyframes pkb{from{left:calc(100% - 8px);opacity:1}to{left:0;opacity:1}}
+.mcp-now{margin-left:8px;font-size:11px;color:#9fb0c4;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcp-now b{color:#e6edf5}.mcp-now .w{color:#f0b429;font-weight:700}.mcp-now .r{color:#4da8f5;font-weight:700}
+.mcp-how{background:#13518f;color:#fff;border:none;border-radius:4px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit}
+.mcp-how:hover{background:#1a6bbd}
+.how-box{background:#1b2230;border-bottom:1px solid #1a1a1a;padding:10px 14px;display:none;font-family:'Segoe UI',sans-serif;font-size:12px;color:#c3cfdd;line-height:1.6;flex-shrink:0}
+.how-box.show{display:block}
+.how-box ol{margin:0 0 0 18px}.how-box li{margin-bottom:3px}
+.how-box code{font-family:Consolas,monospace;font-size:11px;background:#10151f;padding:1px 6px;border-radius:3px;color:#8fd0ff}
+.how-box a{color:#4da8f5;cursor:pointer;text-decoration:underline}
+.pt{cursor:pointer}.pt .cnt{background:#13518f;color:#fff;border-radius:8px;padding:0 6px;font-size:9px;margin-left:5px}
+.term.hide{display:none}
+.mcplog{flex:1;overflow-y:auto;padding:4px 12px 12px;display:none;font-family:'Segoe UI',sans-serif}
+.mcplog.show{display:block}
+.mcplog table{width:100%;border-collapse:collapse;font-size:11.5px}
+.mcplog th{text-align:left;color:#8a8a8a;font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid #2a2a2a}
+.mcplog td{padding:5px 8px;border-bottom:1px solid #222;color:#c8c8c8;vertical-align:top}
+.mcplog td.tool{font-family:Consolas,monospace;color:#8fd0ff;white-space:nowrap}
+.mcplog td.args{font-family:Consolas,monospace;color:#8b98a9;font-size:11px}
+.kind{font-size:10px;font-weight:800;border-radius:3px;padding:1px 7px}
+.kind.R{background:rgba(77,168,245,.18);color:#4da8f5}.kind.W{background:rgba(240,180,41,.18);color:#f0b429}
+.mcplog a{color:#4da8f5;cursor:pointer;white-space:nowrap}.mcplog a:hover{text-decoration:underline}
+.mcp-empty{color:#6b7280;font-size:12px;padding:16px 4px;font-style:italic}
+
+/* ── tools list + powershell tokens ── */
+.t-v{color:#9cdcfe}.t-f{color:#dcdcaa}
+.tools-bar{display:flex;align-items:center;gap:8px;padding:8px 0 6px}
+.tools-bar .tb{background:#2b2f38;color:#b8c4d4;border:1px solid #3a4a5e;border-radius:12px;padding:3px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit}
+.tools-bar .tb.on{background:#13518f;color:#fff;border-color:#4da8f5}
+.tools-bar .note{margin-left:auto;font-size:10.5px;color:#6b7280;font-style:italic}
+.mcplog tr.tg td{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:#8b98a9;background:#1d222b;padding:6px 8px}
+.mcplog tr.tu td.tool{color:#8fd0ff;font-weight:700}
+.mcplog tr.tx td{opacity:.55}
+.tcmd{display:inline-block;font-family:Consolas,monospace;font-size:10.5px;background:rgba(77,168,245,.15);color:#8fd0ff;border-radius:3px;padding:1px 6px;margin-right:4px}
+.tcalls{color:#4ade80;font-weight:700;white-space:nowrap}
+.tcalls.none{color:#555;font-weight:400}
+
+/* ── manual vs AC/DC ── */
+.modal.cmp{max-width:1060px}
+.cmp-hd{display:flex;align-items:flex-start;padding:16px 20px 12px;border-bottom:1px solid #edebe9}
+.cmp-hd .close{margin-left:auto;width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:#605e5c;cursor:pointer;border-radius:2px}
+.cmp-hd .close:hover{background:#f3f2f1}
+.cmp-t{font-size:20px;font-weight:700}.cmp-s{font-size:12px;color:#605e5c;margin-top:3px}
+.cmp-cols,.cmp-row{display:grid;grid-template-columns:150px 1fr 1fr;gap:0}
+.cmp-cols{padding:10px 20px 6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.cmp-mh{color:#797775}.cmp-ah{color:#13518f}
+.cmp-row{padding:0 20px}
+.cmp-row>div{padding:10px 12px 10px 0;border-top:1px solid #f0efee;font-size:12.5px;line-height:1.55}
+.cmp-k{font-weight:700;color:#201f1e}
+.cmp-m{color:#605e5c}
+.cmp-m::before{content:'○ ';color:#a19f9d}
+.cmp-a{color:#201f1e;background:#f6fbf6;padding-left:12px!important;border-left:3px solid #16a34a}
+.cmp-a::before{content:'✓ ';color:#16a34a;font-weight:800}
+.cmp code{font-family:Consolas,monospace;font-size:11.5px;background:#eaf2fb;color:#13518f;padding:1px 5px;border-radius:3px}
+.cmp-m code{background:#f3f2f1;color:#605e5c}
+.cmp-ft{display:flex;align-items:center;gap:16px;padding:14px 20px;border-top:1px solid #edebe9;background:#faf9f8;font-size:12px;color:#605e5c;border-radius:0 0 4px 4px}
+.cmp-ft span{flex:1}
+
+/* ── narrator ── */
+.narrator{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(12px);z-index:9999;max-width:min(780px,92vw);background:rgba(11,20,36,.95);color:#fff;border:1px solid rgba(90,180,255,.55);border-radius:10px;padding:11px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 34px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
+.narrator.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.cc-text{font-size:13.5px;line-height:1.5;flex:1}
+.cc-text b{color:#8fd0ff}
+.cc-btn{flex-shrink:0;background:#13518f;border:1px solid #4da8f5;color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:5px 12px;cursor:pointer;white-space:nowrap;font-family:inherit}
+.cc-btn:hover{background:#1a6bbd}
+.cc-x{flex-shrink:0;color:#8a98ad;cursor:pointer;font-size:14px;padding:0 2px}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#999;border-radius:3px}
+#v-run ::-webkit-scrollbar-thumb{background:#555}
+</style>
+</head>
+<body>
+
+<div class="suite">
+  <span class="brand">AC/<b>DC</b> · Pipeline Simulation</span>
+  <div class="tabs-nav">
+    <button class="nt active" data-v="board" onclick="setView('board')">Sprint Board <i id="bd-board"></i></button>
+    <button class="nt" data-v="run" onclick="setView('run')">Agent Run <i id="bd-run"></i></button>
+    <button class="nt" data-v="pr" onclick="setView('pr')">Pull Request <i id="bd-pr"></i></button>
+  </div>
+  <div class="prog" id="prog"></div>
+  <span class="actor" id="actor"></span>
+  <button class="reset" onclick="showCompare()">Manual vs AC/DC</button>
+  <button class="reset" onclick="resetAll()">↺ Reset</button>
+</div>
+
+<div class="view active" id="v-board"></div>
+
+<div class="view" id="v-run">
+  <div class="titlebar">
+    <div class="tl-dots"><span class="tl-dot" style="background:#ff5f56"></span><span class="tl-dot" style="background:#ffbd2e"></span><span class="tl-dot" style="background:#27c93f"></span></div>
+    <div class="tl-menu"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span><span>Terminal</span><span>Help</span></div>
+    <div class="tl-title" id="tl-title">AC-DC (Workspace) - Visual Studio Code</div>
+  </div>
+  <div class="runctx" id="runctx"></div>
+  <div class="mcp-strip">
+    <div class="mcp-node off" id="n-cc"><b><span class="dot"></span>Claude Code</b><small>VS Code terminal · your session</small></div>
+    <div class="mcp-link" id="l1"><span class="mcp-lbl">tool calls · JSON-RPC over stdio</span><div class="mcp-wire"></div></div>
+    <div class="mcp-node off" id="n-mcp"><b><span class="dot"></span>MCP server</b><small>npx @azure-devops/mcp</small></div>
+    <div class="mcp-link" id="l2"><span class="mcp-lbl">REST · your az login identity</span><div class="mcp-wire"></div></div>
+    <div class="mcp-node off" id="n-ado"><b><span class="dot"></span>Azure DevOps</b><small>ContosoOrg / Contoso</small></div>
+    <div class="mcp-now" id="mcpNow">MCP server not started. It spawns the first time a command needs Azure DevOps.</div>
+    <button class="mcp-how" onclick="$('howBox').classList.toggle('show')">How it connects ▾</button>
+  </div>
+  <div class="how-box" id="howBox">
+    <ol>
+      <li><b>Install once per repo:</b> run <a onclick="openFile('install.ps1')">install.ps1</a> from the framework folder (<a onclick="runInstall()">watch it run</a>). It writes <a onclick="openFile('.mcp.json')">.mcp.json</a> and <a onclick="openFile('azdo-settings.json')">.claude/azdo-settings.json</a> into your target repo. Commands and skills stay in the framework folder, opened next to the repo.</li>
+      <li><b>Sign in once:</b> <code>az login</code>. The MCP server reuses that Entra ID session (<code>-a azcli</code>), so there is no PAT or key in the repo.</li>
+      <li><b>Claude Code launches the server</b> (<code>npx -y @azure-devops/mcp ContosoOrg -a azcli</code>) as a child process over stdio the first time a command needs Azure DevOps, and exposes its tools as <code>mcp__azure-devops__*</code> (<a onclick="panelTab('tools')">see the tool list</a>).</li>
+      <li><b>Commands make tool calls.</b> The server turns each into an Azure DevOps REST call as you. <span style="color:#4da8f5">Reads</span> fetch the story, comments and attachments. <span style="color:#f0b429">Writes</span> (comment, test cases, PR) only happen at the steps where the command asks for your OK.</li>
+    </ol></div>
+  <div class="vs-main">
+    <div class="activitybar">
+      <div class="act active">📄</div><div class="act">🔍</div>
+      <div class="act">⑂<span class="badge" id="scm-badge">0</span></div>
+      <div class="act">▷</div><div class="act">⬛</div>
+    </div>
+    <div class="sidebar">
+      <div class="sb-hd">Explorer</div>
+      <div class="tree" id="tree"></div>
+    </div>
+    <div class="vs-center">
+      <div class="editor-area">
+        <div class="etabs" id="etabs"></div>
+        <div class="ebc mono" id="ebc"></div>
+        <div class="editor mono" id="editor"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-tabs">
+          <div class="pt">Problems</div><div class="pt">Output</div><div class="pt active" id="pt-term" onclick="panelTab('term')">Terminal</div><div class="pt" id="pt-mcp" onclick="panelTab('mcp')">MCP Log<span class="cnt" id="mcpCnt">0</span></div><div class="pt" id="pt-tools" onclick="panelTab('tools')">MCP Tools<span class="cnt" id="toolsCnt">0</span></div>
+          <span class="term-shell mono">claude ▸ Contoso_Web</span>
+        </div>
+        <div class="term mono" id="term"></div>
+        <div class="mcplog" id="mcplog"></div>
+        <div class="mcplog" id="toolslog"></div>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar">
+    <span id="sb-branch">⑂ staging</span>
+    <span id="sb-changes">0 changes</span>
+    <div class="right"><span id="sb-run">Agent: idle</span><span id="sb-model">Model: -</span><span>UTF-8</span><span id="sb-lang">Markdown</span></div>
+  </div>
+</div>
+
+<div class="view" id="v-pr"></div>
+
+<div class="backdrop" id="backdrop" onclick="if(event.target===this)closeStory()"><div class="modal" id="modal"></div></div>
+
+<div class="backdrop" id="cmpBackdrop" onclick="if(event.target===this)closeCompare()">
+  <div class="modal cmp">
+    <div class="cmp-hd"><div><div class="cmp-t">What AC/DC replaces</div><div class="cmp-s">The same story (US-1042), two ways of working. Steps only, no timings.</div></div><div class="close" onclick="closeCompare()">✕</div></div>
+    <div class="cmp-cols"><div></div><div class="cmp-mh">Without AC/DC (manual)</div><div class="cmp-ah">With AC/DC</div></div>
+    <div id="cmpBody"></div>
+    <div class="cmp-ft"><span>Humans still decide: the PO writes the ACs, the Team Lead approves the Spec PR, and the Tech Arch Lead approves the Code PR. AC/DC removes the busywork between those decisions.</span><button class="cc-btn" onclick="closeCompare()">Start the walkthrough →</button></div>
+  </div>
+</div>
+
+<div class="narrator" id="narrator">
+  <span class="cc-text" id="cc-text"></span>
+  <button class="cc-btn" id="cc-btn" style="display:none"></button>
+  <span class="cc-x" onclick="hideNarr()">✕</span>
+</div>
+
+<script>
+// ═════════ DATA ═════════
+const ST0 = {install:0,prebuild:0,qe:0,spec:0,specApproved:0,specMerged:0,build:0,pr:0,codeApproved:0,merged:0};
+const BRANCH = 'feature/1042-date-range-filter';
+const STORY = {
+  id:'US-1042', num:1042, pts:5, pri:2,
+  title:'Add Date Range Filter to Search',
+  area:'Contoso\\Search', iter:'Sprint 24',
+  desc:'As a knowledge worker, I want to filter search results by a date range so that I can quickly find recent or historical items.',
+  acs:[
+    'Given I am on the search page, When I apply a date range filter, Then results are filtered to items within the selected range',
+    'Given no documents match the date range, When the filter is applied, Then "No results found for this date range" is shown',
+    'Given I have applied a date filter, When I click "Clear Filters", Then all results are restored and the filter is removed',
+    'Given I am on the search page, When the page loads, Then the date range picker is visible in the filter sidebar'
+  ],
+  scores:[[5,5,5],[4,5,4],[5,5,5],[4,4,4]],
+  tcs:['Filter by valid date range returns only items in range','Filter with no matches shows the empty state','Clear Filters restores all results','Date range picker is visible in the sidebar on load']
+};
+const CMDS = {
+  'install':    {who:'Dev', model:'-',      arg:''},
+  'prebuild':   {who:'Dev', model:'sonnet', arg:'1042'},
+  'qe':         {who:'QE',  model:'sonnet',  arg:'1042'},
+  'update-spec':{who:'Dev', model:'opus',   arg:'1042'},
+  'build':      {who:'Dev', model:'opus',   arg:'1042'},
+  'pr':         {who:'Dev', model:'opus',   arg:'1042'}
+};
+const STEPS = [
+  ['install','Setup'],['prebuild','Intake'],['qe','QE (any time)'],['update-spec','Spec'],['specpr','Spec PR'],['build','Build'],['pr','Code PR'],['merge','Merged']
+];
+
+// Terminal scripts. Tags: y=step g=ok d=dim w=bold c=blue m=magenta o=orange r=red. '@ev:arg' lines are events.
+const PRURL = {
+  spec: 'https://dev.azure.com/ContosoOrg/Contoso/_git/Contoso_Web/pullrequest/4421',
+  code: 'https://dev.azure.com/ContosoOrg/Contoso/_git/Contoso_Web/pullrequest/4456'
+};
+const RULE = '<d>─────────────────────────────────────────────</d>';
+const BAR = '<d>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</d>';
+const REFSRC = 'sourceRefName:"refs/heads/feature/1042-date-range-filter"';
+const REFTGT = 'targetRefName:"refs/heads/staging"';
+let LOG = [];
+const fmt = n => n.toLocaleString('en-US');
+function logTotal(){ return LOG.reduce((s, e) => s + e.t, 0); }
+const LOGMAP = {
+  prebuild: ['PREBUILD','sonnet',2500,'- AC: READY | Spec: created'],
+  qe: ['QE','sonnet',1800,'- Readiness: READY | TCs created: 4 | updated: 0'],
+  spec: ['UPDATE-SPEC','opus',4300,'- Reqs: 8 added | Spec PR: ' + PRURL.spec],
+  build: ['BUILD','opus',9800,'- Mode: Brownfield | [UI]: 8 | Files: date-range-filter.component.*'],
+  pr: ['PR','opus',3900,'- Code PR: ' + PRURL.code + ' | Adversarial: PASS WITH WARNINGS']
+};
+
+const SCRIPTS = {
+install: () => [
+ "<d>PowerShell, working folder: AcDc_Framework</d>",
+ "@open:install.ps1",
+ "<d>============================================</d>",
+ "  AC/DC - Acceptance Criteria to Deployable Code",
+ "<d>============================================</d>",
+ "Which repo do you want to install AC/DC into?",
+ "Enter the full path to the target repo folder:",
+ "Target repo path:",
+ "@ask:C:\\source\\Contoso_Web",
+ "ADO Project name (e.g. Project_1247):",
+ "@ask:Contoso",
+ "  Target repo : C:\\source\\Contoso_Web",
+ "  ADO Org     : ContosoOrg",
+ "  ADO Project : Contoso",
+ "Install AC/DC into this repo? (Y / N)",
+ "@ask:Y",
+ "Installing...",
+ "<g>  [+]</g> .sdd/SPECS/",
+ "<g>  [+]</g> .mcp.json (org: ContosoOrg)",
+ "<g>  [+]</g> .claude/azdo-settings.json (org: ContosoOrg, project: Contoso)",
+ "<g>  [+]</g> CLAUDE.md - AC/DC section appended",
+ "<g>  [+]</g> .github/copilot-instructions.md",
+ "@state:install",
+ "Done. AC/DC installed into: C:\\source\\Contoso_Web",
+ "Next steps:",
+ "  1. Open VS Code with 2 folders: your target repo and 'AcDc_Framework'",
+ "  2. Run: az login",
+ "  3. In Copilot Chat, type: /prebuild",
+ "<d>Step 2 of the next steps, run now:</d>",
+ "@ask:az login",
+ "<g>   ✓</g>  Signed in via Entra ID. Token cached locally; the MCP server reads it through -a azcli",
+ "<g>SETUP COMPLETE</g>  Commands and skills stay in the framework folder, the target repo only got config. Next: run <w>/prebuild 1042</w>"
+],
+prebuild: () => [
+ '<m>◆ AC/DC /prebuild</m> · US-1042 · <d>model: sonnet</d>',
+ RULE,
+ '<y>Step 0</y>  Loading context from target repo...',
+ '@open:project.instructions.md',
+ '<g>   ✓</g>  project.instructions.md: Angular 17 · Karma/Jasmine · feature modules <d>(generated earlier by /scan-repo)</d>',
+ '<y>Step 2</y>  Fetching story via Azure DevOps MCP <d>(read-only, no field changes)</d>',
+ '@mcp:wit_work_item|action:"get" id:1042 fields:10|R|1 story · 4 ACs · AttachedFileCount 1|310',
+ '<g>   ✓</g>  "Add Date Range Filter to Search" · 4 ACs · Sprint 24',
+ '<y>Step 2a</y> Ops intake guard  <g>✓</g> Feature story, continue',
+ '<y>Step 2b</y> Discussion comments',
+ '@mcp:wit_work_item|action:"list_comments" workItemId:1042|R|2 comments|180',
+ '<g>   ✓</g>  2 requirement-relevant comments stored as DISCUSSION_CONTEXT',
+ '<y>Step 2c</y> Attachments  <d>(AttachedFileCount 1, scanning relations, description and comments)</d>',
+ '@mcp:wit_work_item|action:"get" id:1042 expand:"Relations"|R|1 AttachedFile found|205',
+ '   1. image  filter-mockup.png  <d>(Relations)</d>',
+ '   Which files to extract? (e.g. 1,3 · All · None) <d>skipping saves tokens</d>',
+ '@ask:All',
+ '@mcp:wit_work_item_attachment|attachmentId:7f3a… fileName:"filter-mockup.png" savePath:"temp/ado-attachments"|R|filter-mockup.png · 84 KB|420',
+ '<g>   ✓</g>  filter-mockup.png analysed → IMAGE_CONTEXT',
+ '<y>Step 3</y>  Score ACs  <d>(Testable / Clear / Scoped)</d>',
+ '<y>Step 4</y>  AC readiness report',
+ BAR,
+ '   AC READINESS  WI-1042: Add Date Range Filter to Search',
+ '   AC1  Testable:5/5  Clear:5/5  Scoped:5/5  → <g>✓ Ready</g>',
+ '   AC2  Testable:4/5  Clear:5/5  Scoped:4/5  → <g>✓ Ready</g>',
+ '   AC3  Testable:5/5  Clear:5/5  Scoped:5/5  → <g>✓ Ready</g>',
+ '   AC4  Testable:4/5  Clear:4/5  Scoped:4/5  → <g>✓ Ready</g>',
+ '   Coverage gaps: <y>mobile / responsive behaviour not specified</y>',
+ '   Overall: <g>READY ✓</g>',
+ BAR,
+ '<y>Step 5</y>  Post to ADO? (Yes / No)',
+ '@ask:Yes',
+ '@mcp:wit_work_item_comment_write|workItemId:1042 text:"AC Verification: READY ✓ …"|W|comment added to US-1042|260|board',
+ '<g>   ✓</g>  Comment posted <d>(comment only, no field changes)</d>',
+ '<y>Step 6</y>  Spec does not exist, creating',
+ '       Spec Type (FULLSTACK/UI/BE/MSSQL, default FULLSTACK) and Mode (Brownfield/Greenfield)?',
+ '@ask:UI · Brownfield',
+ '<d>   Reading .claude/azdo-settings.json: org ContosoOrg, project Contoso</d>',
+ '<d>   $ scaffold-spec.ps1 -EpicId 2100 -EpicName Search -StoryId 1042 -SpecType UI -Mode Brownfield -OpsType Feature -SprintLabel Sprint-24</d>',
+ '@open:spec.MD',
+ '@state:prebuild',
+ '<g>   ✓</g>  .sdd/SPECS/EPIC-2100-Search/1042/spec.MD',
+ '<g>   ✓</g>  Goal, ACs, Discussion Context and Attached Files filled in. Requirements left empty.',
+ '<y>Step 7</y>  Logging tokens (sdd-log-tokens) → CHANGELOG.md <d>[PREBUILD]</d>',
+ '<g>READY</g>  Spec created. Next: run <w>/update-spec 1042</w> to add requirements'
+],
+qe: () => [
+ '<m>◆ AC/DC /qe</m> · US-1042 · <d>model: sonnet</d>',
+ RULE,
+ '<y>Step 0</y>  Load context  <d>(project.instructions.md already in session, skipped)</d>',
+ '<y>PHASE 1</y> Story readiness',
+ '<y>Step 2</y>  Fetch story  <d>(fields only)</d>',
+ '@mcp:wit_work_item|action:"get" id:1042 fields:7|R|story fetched|290',
+ '<y>Step 3</y>  Score readiness  <d>(5 criteria)</d>',
+ '<y>Step 4</y>  Show report',
+ BAR,
+ '   QE STORY READINESS  US-1042: Add Date Range Filter to Search',
+ '   <g>✓</g> AC Testability    all 4 ACs measurable',
+ '   <g>✓</g> AC Completeness   happy path plus empty state and reset',
+ '   <g>✓</g> Scope Clarity     single testable outcome',
+ '   <g>✓</g> Dependencies      none',
+ '   <g>✓</g> NFR / Edge Cases  ARIA and empty-state ACs present',
+ '   Overall: <g>READY ✓</g>',
+ BAR,
+ '<y>Step 5</y>  Post readiness comment? (Yes / No)',
+ '@ask:Yes',
+ '@mcp:wit_work_item_comment_write|workItemId:1042 text:"QE Story Readiness: READY ✓ …"|W|readiness comment added|240|board',
+ '<y>PHASE 2</y> Test case management',
+ '<y>Step 6</y>  Check existing test cases',
+ '@mcp:search_workitem|searchText:"Test Case" linked to 1042 project:"Contoso"|R|0 existing test cases|230',
+ '<y>Step 7</y>  Propose test cases  <d>(one per AC plus edge cases)</d>',
+ '   TC-NEW-1  Filter by valid date range returns only items in range  <d>High · Functional</d>',
+ '   TC-NEW-2  Filter with no matches shows the empty state  <d>High · Negative</d>',
+ '   TC-NEW-3  Clear Filters restores all results  <d>Medium · Functional</d>',
+ '   TC-NEW-4  Date range picker is visible in the sidebar on load  <d>Medium · Functional</d>',
+ '<y>Step 8</y>  QE approval gate',
+ '   Create: 4 · Update: 0',
+ '   Approve? (Yes / No / Edit)',
+ '@ask:Yes',
+ '<y>Step 9</y>  Create test cases  <d>(one call per TC, then Tested By links in a separate call)</d>',
+ '@mcp:wit_work_item_write|action:"create" type:"Test Case" title:"Filter by valid date range…"|W|TC-6101 created|300|board',
+ '@mcp:wit_work_item_write|action:"create" type:"Test Case" title:"Filter with no matches…"|W|TC-6102 created|290|board',
+ '@mcp:wit_work_item_write|action:"create" type:"Test Case" title:"Clear Filters restores…"|W|TC-6103 created|285|board',
+ '@mcp:wit_work_item_write|action:"create" type:"Test Case" title:"Date range picker visible…"|W|TC-6104 created|295|board',
+ '@mcp:wit_work_item_link_write|action:"link" type:"tested by" story:1042 testcases:4|W|4 Tested By links added|380|board',
+ '<y>Step 10</y> Post test case summary',
+ '@mcp:wit_work_item_comment_write|workItemId:1042 text:"Test Cases: Created …"|W|summary comment added|250|board',
+ '@state:qe',
+ '<y>Step 11</y> Logging tokens (sdd-log-tokens) → CHANGELOG.md <d>[QE]</d>',
+ '<g>DONE</g>  4 test cases created and linked to US-1042 <d>(can be re-run any time ACs change)</d>'
+],
+'update-spec': () => [
+ '<m>◆ AC/DC /update-spec</m> · US-1042 · <d>model: opus</d>',
+ RULE,
+ '<y>Step 1</y>  Find spec via sdd-find-spec',
+ '@open:spec.MD',
+ '<g>   ✓</g>  Loaded spec.MD <d>(Requirements: empty)</d>',
+ '<y>Step 2</y>  What changes do you want? Describe in plain English and I\'ll handle the tagging.',
+ '@ask:Turn the 4 ACs into requirements and add ARIA labels on the date inputs',
+ '<y>Step 2b</y> Clarify before tagging  <d>(do not assume)</d>',
+ '   ? Which breakpoint stacks the picker on mobile, and is filtering client-side or server-side?',
+ '@ask:Stack below 768px; filter client-side in SearchService',
+ '<y>Step 3</y>  Interpret and tag',
+ '   <c>[UI]</c> DateRangeFilterComponent: start/end inputs + Apply',
+ '   <c>[UI]</c> Empty state "No results found for this date range"',
+ '   <c>[UI]</c> clearFilters() resets inputs and emits null',
+ '   <c>[UI]</c> Picker in FilterSidebar, stacks below 768px',
+ '   <c>[UI]</c> NFR: ARIA labels on both date inputs',
+ '<y>Step 3b</y> Connected tests  <d>(proposed, nothing written until you confirm)</d>',
+ '   + <c>[UI]</c> Add date-range-filter.component.spec.ts <d>(no existing test for the new component)</d>',
+ '   + <c>[UI]</c> Update filter-sidebar.component.spec.ts <d>(existing test for FilterSidebarComponent)</d>',
+ '   + <c>[UI]</c> Update search.service.spec.ts: filterByDateRange() <d>(existing test for SearchService)</d>',
+ '   Apply? (Yes / No / Edit)',
+ '@ask:Yes',
+ '@open:spec.MD:full',
+ '@state:specdraft',
+ '<y>Step 4</y>  Adversarial review  <d>(sdd-adversarial-review · SPEC)</d>',
+ BAR,
+ '   ADVERSARIAL REVIEW  SPEC US-1042: Add Date Range Filter to Search',
+ '   NFR Coverage      <g>✓</g> ARIA labels captured as an NFR',
+ '   Best Practices    <g>✓</g> follows the documented component patterns',
+ '   Codebase Align    <g>✓</g> picker lives in the existing FilterSidebar',
+ '   Tag Completeness  <g>✓</g> all 8 requirement lines tagged',
+ '   AC Traceability   <g>✓</g> all 4 ACs map to a requirement',
+ '   Verdict: <g>PASS</g>',
+ BAR,
+ '<y>Step 5</y>  Create Spec PR? (Yes / No)',
+ '@ask:Yes',
+ '<d>   $ git add spec.MD CHANGELOG.md</d>',
+ '<d>   $ git commit -m "spec(US-1042): update requirements"</d>',
+ '<d>   $ git push -u origin feature/1042-date-range-filter</d>',
+ '@branch:' + BRANCH,
+ '<d>   Reading .claude/azdo-settings.json for org and project</d>',
+ '   Target branch (default: staging)?',
+ '@ask:staging',
+ '@mcp:repo_pull_request_write|action:"create" ' + REFSRC + ' ' + REFTGT + '|W|PR !4421 created|640|pr:spec',
+ '<g>   ✓</g>  [Sprint 24] [SPEC] US-1042 … → staging',
+ '<d>   spec.MD updated: Spec PR URL, Status: Open</d>',
+ '@state:spec',
+ '<y>Step 6</y>  Logging tokens (sdd-log-tokens) → CHANGELOG.md <d>[UPDATE-SPEC]</d>',
+ '<g>DONE</g>  Spec PR: ' + PRURL.spec + ' · Next: <w>Team Lead approves in ADO</w> → run /build 1042'
+],
+build: () => [
+ '<m>◆ AC/DC /build</m> · US-1042 · <d>model: opus</d>',
+ RULE,
+ '<y>Step 1</y>  Find spec  <g>✓</g>',
+ '<y>Step 2</y>  Validate Spec PR  <d>(spec.MD says Status: Open, asking ADO)</d>',
+ '@mcp:repo_pull_request|action:"list" ' + REFSRC + ' status:"active"|R|!4421 is no longer active (completed)|290',
+ '<g>   ✓</g>  Spec PR !4421 merged by Team Lead → spec.MD status set to Merged',
+ '@mod:spec.MD',
+ '<y>Step 3</y>  Validate content  <g>✓</g> Goal · 8 tagged requirements · 4 ACs · Type UI · Mode Brownfield',
+ '<y>Step 4</y>  Confirm',
+ '<d>   ┌──────────────────────────────────────────┐</d>',
+ '<d>   │ AC/DC BUILD  US-1042: Date Range Filter   │</d>',
+ '<d>   │ Mode: Brownfield · Type: UI               │</d>',
+ '<d>   │ [UI]: 8 · Spec PR: Merged ✓               │</d>',
+ '<d>   │ Output: feature/1042-date-range-filter    │</d>',
+ '<d>   └──────────────────────────────────────────┘</d>',
+ '   Proceed? (Yes / No)',
+ '@ask:Yes',
+ '   Using existing branch feature/1042-date-range-filter. Is this the right branch for US-1042? (Yes / No / Enter different branch name)',
+ '@ask:Yes',
+ '<d>   Studying project.instructions.md: base classes, folder structure, naming…</d>',
+ '<g>   ✓</g>  date-range-filter.component.ts',
+ '@gen:date-range-filter.component.ts',
+ '<g>   ✓</g>  date-range-filter.component.html',
+ '@gen:date-range-filter.component.html',
+ '<g>   ✓</g>  date-range-filter.component.scss',
+ '@gen:date-range-filter.component.scss',
+ '<g>   ✓</g>  date-range-filter.component.spec.ts',
+ '@gen:date-range-filter.component.spec.ts',
+ '<g>   ✓</g>  filter-sidebar.component.ts  <d>(modified)</d>',
+ '@mod:filter-sidebar.component.ts',
+ '<g>   ✓</g>  filter-sidebar.component.spec.ts  <d>(modified: picker renders in sidebar)</d>',
+ '@mod:filter-sidebar.component.spec.ts',
+ '<g>   ✓</g>  search.service.ts  <d>(filterByDateRange added)</d>',
+ '@mod:search.service.ts',
+ '<g>   ✓</g>  search.service.spec.ts  <d>(modified: filterByDateRange cases)</d>',
+ '@mod:search.service.spec.ts',
+ '<y>Step 7</y>  Tests named in the spec  <d>(single-file command from Test Patterns)</d>',
+ '<d>   $ ng test --include=**/date-range-filter.component.spec.ts</d>',
+ '<g>   ✓</g>  date-range-filter.component.spec.ts  PASS 4/4',
+ '<d>   $ ng test --include=**/filter-sidebar.component.spec.ts</d>',
+ '<g>   ✓</g>  filter-sidebar.component.spec.ts  PASS 7/7',
+ '<d>   $ ng test --include=**/search.service.spec.ts</d>',
+ '<g>   ✓</g>  search.service.spec.ts  PASS 6/6',
+ '<y>   ⚠</y>  Tests not in spec: search.component.spec.ts <d>(renders FilterSidebarComponent)</d>. Add to spec? (Yes / No)',
+ '@ask:No',
+ '@state:build',
+ '<y>Step 8</y>  Logging tokens (sdd-log-tokens) → CHANGELOG.md <d>[BUILD]</d>',
+ '@mod:CHANGELOG.md',
+ '<g>BUILD COMPLETE</g>  8 files generated, 17 tests pass · Review generated code → run <w>/pr 1042</w> when ready'
+],
+pr: () => [
+ '<m>◆ AC/DC /pr</m> · US-1042 · <d>model: opus</d>',
+ RULE,
+ '<y>Step 1</y>  Find spec  <g>✓</g>',
+ '<y>Step 2</y>  Check branch  <d>(git branch --show-current, git status --short)</d>',
+ '   Submitting PR from feature/1042-date-range-filter. Correct? (Yes / No / Enter different branch)',
+ '@ask:Yes',
+ '<y>Step 3</y>  Changes Summary  <d>(git diff HEAD --name-status)</d>',
+ BAR,
+ '   CHANGES  US-1042: Add Date Range Filter to Search',
+ '   <c>[UI]</c> + date-range-filter.component.ts: picker with range selection + ARIA',
+ '        + date-range-filter.component.html: inputs, Apply, Clear',
+ '        + date-range-filter.component.scss: responsive layout',
+ '        + date-range-filter.component.spec.ts: 4 unit tests',
+ '        ~ filter-sidebar.component.ts: picker integrated',
+ '        ~ filter-sidebar.component.spec.ts: picker renders in sidebar',
+ '        ~ search.service.ts: filterByDateRange() added',
+ '        ~ search.service.spec.ts: filterByDateRange cases',
+ '   <d>spec</d> ~ spec.MD: Spec PR status and tokens',
+ '        ~ CHANGELOG.md: [BUILD] entry',
+ '   Total: 10 files (4 added, 6 modified)',
+ BAR,
+ '<y>Step 4</y>  Adversarial review  <d>(sdd-adversarial-review · CODE)</d>',
+ BAR,
+ '   ADVERSARIAL REVIEW  CODE US-1042: Add Date Range Filter to Search',
+ '   NFR Implementation  <g>✓</g> null-safe range handling, ARIA labels present',
+ '   Best Practices      <g>✓</g> standalone component, OnPush, SCSS per component',
+ '   Codebase Alignment  <g>✓</g> matches the existing search feature layout',
+ '   Spec Coverage       <g>✓</g> all 5 requirements and 3 test requirements implemented',
+ '   SQL Safety          <d>N/A</d> no [SQL] requirements',
+ '   Test Impact         <y>⚠</y> search.component.spec.ts renders FilterSidebarComponent, unchanged and not in spec',
+ '   Verdict: <y>PASS WITH WARNINGS</y>',
+ BAR,
+ '<y>Step 4a</y> SECURITY SUITE: Run this review? (Yes / Skip)',
+ '<d>   UI-only change, no auth/session/secret surface → optional</d>',
+ '@ask:Skip',
+ '<y>Step 5</y>  Uncommitted changes found. Commit and push? (Yes / No)',
+ '@ask:Yes',
+ '<d>   $ git add -A</d>',
+ '<d>   $ git commit -m "feat(US-1042): Add Date Range Filter to Search"</d>',
+ '<d>   $ git push -u origin feature/1042-date-range-filter</d>',
+ '<y>Step 6</y>  Create Code PR',
+ '<d>   Reading .claude/azdo-settings.json for org and project</d>',
+ '   Target branch (default: staging)?',
+ '@ask:staging',
+ '@state:pr',
+ '@mcp:repo_pull_request_write|action:"create" ' + REFSRC + ' ' + REFTGT + '|W|PR !4456 created|710|pr:code',
+ '<g>   ✓</g>  [Sprint 24] [CODE] US-1042 … → staging',
+ '<g>   ✓</g>  Goal, ACs, Changes Summary, Spec PR link and adversarial report in the description',
+ '<y>Step 7</y>  Logging tokens (sdd-log-tokens) → CHANGELOG.md <d>[PR]</d>',
+ '<g>DONE</g>  Code PR: ' + PRURL.code + ' · <w>Tech Arch Lead approves in ADO</w>'
+]
+};
+
+// Tools exposed by the azure-devops MCP server (names from the connected server; descriptions summarised)
+const MCP_TOOLS = [
+  ['Work items',[['wit_work_item','Read a work item, its comments and relations'],['wit_work_item_write','Create or update work item fields'],['wit_work_item_comment_write','Add a comment to a work item'],['wit_work_item_link_write','Link work items (for example Tested By)'],['wit_work_item_attachment','Download an attachment from a work item'],['wit_work_item_attachment_upload','Upload a file to attach later'],['wit_work_item_attachment_link','Attach an uploaded file to a work item'],['wit_backlog','List backlog levels and their items'],['wit_query','Run or read saved work item queries']]],
+  ['Repos and pull requests',[['repo_pull_request','List and read pull requests'],['repo_pull_request_write','Create or update a pull request'],['repo_pull_request_org','Find pull requests across the organisation'],['repo_pull_request_thread','Read PR comment threads'],['repo_pull_request_thread_write','Post or resolve PR comment threads'],['repo_repository','List and read repositories'],['repo_branch','List branches'],['repo_create_branch','Create a branch'],['repo_file','Read a file from a repo'],['repo_file_write','Commit a file change to a repo'],['repo_search_commits','Search commit history']]],
+  ['Test plans',[['testplan','Read test plans, suites and cases'],['testplan_test_case_write','Create test cases in a suite'],['testplan_test_plan_write','Create or update test plans'],['testplan_test_suite_write','Create or update test suites'],['testplan_show_test_results_from_build_id','Show test results for a build']]],
+  ['Pipelines',[['pipelines_definition','List pipeline definitions'],['pipelines_run','Read pipeline runs'],['pipelines_write','Queue a pipeline run'],['pipelines_build','Read builds'],['pipelines_build_log','Read build logs'],['pipelines_artifact','Read build artifacts']]],
+  ['Wiki and search',[['wiki','List and read wikis and pages'],['wiki_upsert_page','Create or update a wiki page'],['search_code','Search code across repos'],['search_wiki','Search wiki pages'],['search_workitem','Search work items']]],
+  ['Core and planning',[['core_list_projects','List projects in the organisation'],['core_list_project_teams','List teams in a project'],['core_get_identity_ids','Resolve people to identity ids'],['work','Read iterations and team settings'],['work_iteration_write','Create or assign iterations'],['work_capacity_write','Update team capacity']]],
+  ['Advanced security',[['advsec_get_alerts','List code scanning and dependency alerts'],['advsec_get_alert_details','Read the details of one alert']]]
+];
+const UNIT_TESTS = [['date-range-filter.component.spec.ts','PASS 4/4'],['filter-sidebar.component.spec.ts','PASS 7/7'],['search.service.spec.ts','PASS 6/6']];
+const TOOL_COUNT =MCP_TOOLS.reduce((n, g) => n + g[1].length, 0);
+const MCP_USED = {
+  wit_work_item:['prebuild','qe'], wit_work_item_attachment:['prebuild'], wit_work_item_comment_write:['prebuild','qe'],
+  search_workitem:['qe'], wit_work_item_write:['qe'], wit_work_item_link_write:['qe'],
+  repo_pull_request_write:['update-spec','pr'], repo_pull_request:['build']
+};
+
+// Messages when a command is run before its gate is satisfied (mirrors the real "stop" messages)
+function gate(cmd){
+  if(cmd==='update-spec' && !ST.prebuild) return 'No spec.MD found for US-1042. Run /prebuild 1042 first.';
+  if(cmd==='build'){
+    if(!ST.spec) return 'No Spec PR found. Run /update-spec 1042 first.';
+    if(!ST.specMerged) return 'Team Lead must approve Spec PR in ADO first. PR: ' + PRURL.spec;
+  }
+  return '';
+}
+function isDone(cmd){ return {install:ST.install,prebuild:ST.prebuild,qe:ST.qe,'update-spec':ST.spec,build:ST.build,pr:ST.pr}[cmd]; }
+
+// ── Editor file contents ──
+const CMD_DOC = {
+  'prebuild.md':['---','description: Dev, score ACs, post ADO comment, create or sync spec','model: sonnet','---','','## Step 0: Load Context','## Step 2: Fetch Story (Read-Only)','## Step 2c: Fetch Attachments','## Step 3: Score ACs','## Step 5: Post ADO Comment','## Step 6: Spec Management'],
+  'update-spec.md':['---','description: Dev, update spec requirements in plain English; AI auto-tags [UI]/[BE]/[SQL]','model: opus','---','','## Step 2b: Clarify Before Tagging','## Step 3: Interpret and Tag','### Step 3b: Connected Tests','## Step 4: Adversarial Review','## Step 5: Create Spec PR'],
+  'build.md':['---','description: Dev, generate code from spec; requires Spec PR merged in ADO','model: opus','---','','## Step 2: Validate Spec PR','## Step 4: Confirm','## BROWNFIELD','## Step 7: Tests'],
+  'pr.md':['---','description: Dev, adversarial review on code; creates Code PR in ADO','model: opus','---','','## Step 3: Changes Summary','## Step 4: Adversarial Review','## Step 4a: Security Suite Review (optional)','## Step 6: Create Code PR'],
+  'qe.md':['---','description: QE, story readiness check and ADO test case creation/update','model: sonnet','---','','QE approval required before any ADO write']
+};
+function fileData(name){
+  if(name==='spec.MD'){
+    const tok = logTotal();
+    const L=['# US-1042: '+STORY.title,'','**Epic:** EPIC-2100: Search','**ADO Story:** https://dev.azure.com/ContosoOrg/Contoso/_workitems/edit/1042','**Created:** '+today,'**Spec Type:** UI','**Ops Type:** Feature','**Mode:** Brownfield','**Output Path (Greenfield):** ','**Branch:** '+BRANCH,'**Sprint:** Sprint 24','**Area Path:** '+STORY.area,
+      '**Spec PR:** '+(ST.spec?PRURL.spec:'-'),'**Spec PR Status:** '+(ST.specMerged?'Merged':ST.spec?'Open':'-'),'**AI Tokens Used:** '+(tok?'~'+fmt(tok)+' (estimated effort)':'0'),'','---','','## Goal',
+      STORY.desc,'','**Discussion Context**','- PO, 2 days ago: wants a mobile-friendly layout','','**Attached Files**','- Relations, filter-mockup.png: picker sits above the tag filters','',
+      '## Acceptance Criteria'].concat(STORY.acs.map((a,i)=>(i+1)+'. '+a),['','## Requirements','<!-- Tag each line: [UI] frontend · [BE] backend · [SQL] database (DBA review only, never auto-executed) -->','<!-- Untagged lines are ignored by build agents -->','']);
+    if(ST.specdraft||ST.spec){
+      const s=L.length;
+      L.push('[UI] DateRangeFilterComponent with start/end inputs and Apply button','[UI] Empty state: "No results found for this date range"','[UI] clearFilters() resets inputs and emits null to SearchService','[UI] Picker lives in FilterSidebar and stacks below 768px','[UI] NFR: aria-label on both date inputs','[UI] Add date-range-filter.component.spec.ts','[UI] Update filter-sidebar.component.spec.ts','[UI] Update search.service.spec.ts: filterByDateRange()','','## Notes','<!-- Constraints, references, decisions -->');
+      return {lang:'md',lines:L,added:range(s,s+7)};
+    }
+    L.push('[UI] ','[BE] ','','## Notes','<!-- Constraints, references, decisions -->');
+    return {lang:'md',lines:L,added:[]};
+  }
+  if(name==='CHANGELOG.md'){
+    const L=['# CHANGELOG: US-1042',''];
+    let run=0;
+    LOG.forEach(e=>{ run+=e.t; L.push('## ['+e.tag+'] '+today+' | Model: '+e.m+' | Effort: ~'+fmt(e.t)+' tokens (est.) | Total: ~'+fmt(run), e.s, ''); });
+    return {lang:'md',lines:L,added:[]};
+  }
+  if(name==='install.ps1') return {lang:'ps1',added:[],lines:["# install.ps1","# Installs AC/DC into a target repo - minimal footprint.","# Commands and skills stay in AcDc_Framework (open it alongside the target in VS Code).","param(","    [string]$TargetRepo = \"\",","    [string]$OrgName = \"your-org\"",")","","$framework = $PSScriptRoot","$target = $TargetRepo.Trim().TrimEnd('\\').TrimEnd('/')","$projectName = Read-Host \"ADO Project name (e.g. Project_1247)\"","$confirm = Read-Host \"Install AC/DC into this repo? (Y / N)\"","","# 1. Create .sdd/SPECS folder","New-Item -ItemType Directory -Force -Path \"$target\\.sdd\\SPECS\" | Out-Null","","# 2. .mcp.json - skip if exists","$mcpTarget = \"$target\\.mcp.json\"","if (-not (Test-Path $mcpTarget)) {","    (Get-Content \"$framework\\templates\\mcp.json\" -Raw) `","        -replace 'your-org', $OrgName |","        Set-Content -Path $mcpTarget -Encoding utf8","}","","# 3. .claude/azdo-settings.json - always write with correct org and project","$settingsTarget = \"$target\\.claude\\azdo-settings.json\"","(Get-Content \"$framework\\templates\\azdo-settings.json\" -Raw) `","    -replace 'your-org', $OrgName `","    -replace 'Project_1247', $projectName |","    Set-Content -Path $settingsTarget -Encoding utf8","","# 4. CLAUDE.md - append AC/DC block if not already present","$sddBlock = Get-Content \"$framework\\templates\\target-CLAUDE.md\" -Raw","Add-Content -Path \"$target\\CLAUDE.md\" -Value \"`n---`n$sddBlock\" -Encoding utf8","","# 5. .github/copilot-instructions.md - ask to overwrite if exists","Copy-Item \"$framework\\templates\\copilot-instructions.md\" \"$target\\.github\\copilot-instructions.md\" -Force","","Write-Host \"Next steps:\"","Write-Host \"  1. Open VS Code with 2 folders: your target repo and 'AcDc_Framework'\"","Write-Host \"  2. Run: az login\"","Write-Host \"  3. In Copilot Chat, type: /prebuild\""]};
+  if(name==='.mcp.json') return {lang:'json',added:[],lines:['{','  "mcpServers": {','    "azure-devops": {','      "command": "npx",','      "args": ["-y", "@azure-devops/mcp", "ContosoOrg", "-a", "azcli"],','      "env": { "ADO_ORG": "ContosoOrg" }','    }','  }','}']};
+  if(name==='azdo-settings.json') return {lang:'json',added:[],lines:['{','  "ORG_NAME": "ContosoOrg",','  "ORG_URL": "https://dev.azure.com/ContosoOrg",','  "DEFAULT_PROJECT": "Contoso",','  "ALLOWED_PROJECTS": [],','  "lastVerified": "'+today+'"','}']};
+  if(name==='project.instructions.md') return {lang:'md',lines:['# project.instructions.md  (generated by /scan-repo)','','## Architecture','- Angular 17 SPA · feature modules under src/app/<feature>','','## Patterns & Conventions','- Standalone components, OnPush, SCSS per component','- Services provided in root; HTTP via ApiClient','','## Test Patterns','- Karma + Jasmine · *.spec.ts beside the source file','- Single file: ng test --include=**/<name>.spec.ts','','## ADO settings','- Org ContosoOrg · Project Contoso · target branch staging'],added:[]};
+  if(CMD_DOC[name]) return {lang:'md',lines:CMD_DOC[name],added:[]};
+  if(name==='date-range-filter.component.ts') return {lang:'ts',added:[],lines:["import { Component, EventEmitter, Output } from '@angular/core';","import { DateRange } from '../models/date-range.model';","","@Component({","  selector: 'app-date-range-filter',","  templateUrl: './date-range-filter.component.html',","  styleUrls: ['./date-range-filter.component.scss']","})","export class DateRangeFilterComponent {","  @Output() rangeChange = new EventEmitter<DateRange | null>();","","  startDate: string | null = null;","  endDate: string | null = null;","","  applyFilter(): void {","    if (!this.startDate || !this.endDate) return;","    this.rangeChange.emit({ start: this.startDate, end: this.endDate });","  }","","  clearFilters(): void {","    this.startDate = null;","    this.endDate = null;","    this.rangeChange.emit(null);","  }","}"]};
+  if(name==='filter-sidebar.component.spec.ts') return {lang:'ts',added:[2,3],lines:["describe('FilterSidebarComponent', () => {","  it('renders the tag filters', () => { /* existing */ });","  it('renders the date range filter above the tag filters', () => { /* new */ });","  it('forwards rangeChange to SearchService', () => { /* new */ });","});"]};
+  if(name==='search.service.spec.ts') return {lang:'ts',added:[2,3,4],lines:["describe('SearchService', () => {","  it('searches by query', () => { /* existing */ });","  it('filterByDateRange returns items inside the range', () => { /* new */ });","  it('filterByDateRange returns all items when range is null', () => { /* new */ });","  it('filterByDateRange includes both boundary dates', () => { /* new */ });","});"]};
+  if(name==='search.service.ts') return {lang:'ts',added:range(8,17),lines:["@Injectable({ providedIn: 'root' })","export class SearchService {","  constructor(private api: ApiClient) {}","","  search(query: string): Observable<SearchResult[]> {","    return this.api.get('/search', { q: query });","  }","","  filterByDateRange(items: SearchResult[], range: DateRange | null): SearchResult[] {","    if (!range) return items;","    const from = new Date(range.start).getTime();","    const to = new Date(range.end).getTime();","    return items.filter(i => {","      const t = new Date(i.modifiedOn).getTime();","      return t >= from && t <= to;","    });","  }","}"]};
+  if(name==='date-range-filter.component.spec.ts') return {lang:'ts',added:[],lines:["describe('DateRangeFilterComponent', () => {","  it('emits the range when Apply is clicked', () => { /* … */ });","  it('does not emit when a date is missing', () => { /* … */ });","  it('clearFilters() resets inputs and emits null', () => { /* … */ });","  it('exposes aria-label on both date inputs', () => { /* … */ });","});"]};
+  return {lang:'ts',added:[],lines:['// '+name,'// generated by /build from the merged spec']};
+}
+function range(a,b){ const r=[]; for(let i=a;i<=b;i++) r.push(i); return r; }
+// ═════════ LOGIC ═════════
+let ST = {...ST0}, view='board', sel='install', running=false, skip=false, lastModel='-';
+let curFile='', openTabs=[], genFiles=[], modFiles=[], fresh=new Set(), branch='staging', prSel='spec', prTab='ov';
+let mcpUp=false, MCPLOG=[], toolsAll=false;
+const $ = id => document.getElementById(id);
+const sleep = ms => skip ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+const LOGO = '<svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M0 7.2L4.67 0.67L18 4V0L32 7.33V24.67L26 32L12.67 28V32L0 24.67V7.2Z" fill="#0078D4"/><path d="M18 4V15.33L12.67 19.33V28L26 32V7.33L18 4Z" fill="#004578"/><path d="M4.67 0.67L12.67 5.33V19.33L4.67 15.33V0.67Z" fill="#4FA8E0"/></svg>';
+const today = new Date().toISOString().slice(0,10);
+
+// ── flow helpers ──
+function nextAction(){
+  if(!ST.prebuild) return {actor:'Developer',view:'run'};
+  if(!ST.spec) return {actor:'Developer',view:'run'};
+  if(!ST.specMerged) return {actor:'Team Lead',view:'pr',pr:'spec'};
+  if(!ST.build) return {actor:'Developer',view:'run'};
+  if(!ST.pr) return {actor:'Developer',view:'run'};
+  if(!ST.merged) return {actor:'Tech Arch Lead',view:'pr',pr:'code'};
+  return {actor:null};
+}
+function nextCmd(){ return ['install','prebuild','update-spec','build','pr'].find(c => !isDone(c)) || 'pr'; }
+function setView(v){
+  view = v;
+  document.querySelectorAll('.view').forEach(e => e.classList.toggle('active', e.id === 'v-'+v));
+  document.querySelectorAll('.nt').forEach(e => e.classList.toggle('active', e.dataset.v === v));
+  if(v === 'pr'){ const n = nextAction(); if(n.pr && ((n.pr==='spec'&&ST.spec)||(n.pr==='code'&&ST.pr))) prSel = n.pr; }
+  renderAll();
+  if(v === 'run') $('term').scrollTop = 1e9;
+}
+function renderProg(){
+  const done = [ST.install, ST.prebuild, ST.qe, ST.spec, ST.specMerged, ST.build, ST.pr, ST.merged];
+  const firstOpen = done.findIndex((d, i) => !d && STEPS[i][0] !== 'qe');
+  $('prog').innerHTML = STEPS.map((s,i) => `<span class="pg${s[0]==='qe'?' opt':''}${done[i]?' done':i===firstOpen?' now':''}">${done[i]?'✓ ':''}${s[1]}</span>`).join('<span class="pg-sep">›</span>');
+  const n = nextAction();
+  $('actor').textContent = n.actor ? 'Next: ' + n.actor : 'Pipeline complete ✓';
+  const mark = (id, on) => { $(id).textContent = '●'; $(id).classList.toggle('show', on); };
+  mark('bd-run', n.view==='run' && view!=='run'); mark('bd-pr', n.view==='pr' && view!=='pr'); mark('bd-board', false);
+}
+function renderAll(){ renderProg(); renderBoard(); renderPR(); renderRunUI(); }
+
+// ── narrator ──
+let narrBtnFn = null;
+function narr(html, btn){
+  $('cc-text').innerHTML = html;
+  const b = $('cc-btn');
+  if(btn){ b.style.display = ''; b.textContent = btn.label; narrBtnFn = btn.fn; } else { b.style.display = 'none'; narrBtnFn = null; }
+  $('narrator').classList.add('show');
+}
+function hideNarr(){ $('narrator').classList.remove('show'); }
+$('cc-btn').onclick = () => { const f = narrBtnFn; hideNarr(); if(f) f(); };
+
+// ── ADO chrome ──
+function adoChrome(active, crumb, inner){
+  const nav = ['🏠','📊','📁','⚡','🧪','📦'].map((e,i) => `<div class="nav-i${i===active?' active':''}">${e}</div>`).join('');
+  return `<div class="ado-topbar"><div class="ado-logo">${LOGO}Azure DevOps</div><div class="ado-sep"></div><span class="ado-org">ContosoOrg</span><span style="color:rgba(255,255,255,.3)">/</span><span class="ado-proj">Contoso</span><div class="ado-search">🔍 Search</div><div class="ado-user">DEV</div></div>
+  <div class="ado-main"><div class="leftnav">${nav}</div><div class="content"><div class="crumb">${crumb}</div>${inner}</div></div>`;
+}
+
+// ═══ BOARD ═══
+function dimCard(id,t,d,pts,av,tag,cls){ return `<div class="card dim"><div class="card-top"><span class="wi-ic">US</span><span class="c-id">${id}</span><span class="c-pts">${pts} pt</span></div><div class="c-title">${t}</div><div class="c-desc">${d}</div><div class="c-foot"><div class="c-av" style="background:#8764b8">${av}</div><span class="c-tag ${cls}">${tag}</span></div></div>`; }
+function mainCard(col){
+  const chips = [];
+  if(ST.prebuild) chips.push('<span class="chip g">AC/DC ✓ ACs verified</span>');
+  if(ST.qe) chips.push('<span class="chip b">🧪 4 ADO test cases</span>');
+  if(ST.build) chips.push('<span class="chip g">✓ 17 unit tests pass</span>'); else if(ST.spec) chips.push('<span class="chip">3 unit test files planned</span>');
+  if(ST.spec) chips.push(`<span class="chip">📄 Spec PR !4421 ${ST.specMerged?'merged':'open'}</span>`);
+  if(ST.pr) chips.push(`<span class="chip">🔀 Code PR !4456 ${ST.merged?'merged':'open'}</span>`);
+  const tag = {ready:['Ready',''],dev:['In Dev','dev'],done:['Done ✓','done']}[col];
+  return `<div class="card main${ST.prebuild?' acdc':''}" onclick="openStory()"><div class="card-top"><span class="wi-ic">US</span><span class="c-id">US-1042</span><span class="c-pts">5 pt</span></div><div class="c-title">Date Range Filter</div><div class="c-desc">Filter search results by a selectable date range</div><div class="c-foot"><div class="c-av">DEV</div><span class="c-tag ${tag[1]}">${tag[0]}</span></div>${chips.length?`<div class="c-strip">${chips.join('')}</div>`:''}<div class="open-hint">Open story ›</div></div>`;
+}
+function renderBoard(){
+  const col = ST.merged ? 'done' : ST.specMerged ? 'dev' : 'ready';
+  const C = {
+    backlog:[dimCard('US-1040','Export Results to CSV','Download the current result set as CSV',3,'DEV','Backlog','bk'), dimCard('US-1041','Saved Searches','Save and re-run frequent queries',8,'DEV','Backlog','bk')],
+    ready:[dimCard('US-1044','Result Highlighting','Highlight matched terms in result snippets',3,'DEV','Ready','')],
+    dev:[dimCard('US-1039','Tag Autocomplete','Suggest tags while typing in the filter',5,'DEV','In Dev','dev')],
+    done:[dimCard('US-1035','Search Pagination','Paginate large result sets',5,'DEV','Done ✓','done'), dimCard('US-1036','Sort by Relevance','Order results by relevance score',3,'DEV','Done ✓','done')]
+  };
+  C[col].unshift(mainCard(col));
+  const total = 1 + 2 + 1 + 1 + 2, nDone = C.done.length, nDev = C.dev.length, nReady = C.ready.length;
+  const wr = MCPLOG.filter(c => c.kind==='W'), lastW = wr[wr.length-1];
+  const hint = MCPLOG.length ? `🔌 ${MCPLOG.length} MCP calls from Claude Code · last write: ${lastW ? lastW.tool + ' (' + lastW.res + ')' : 'none yet'}` : 'The card moves columns as the story moves through AC/DC';
+  const colHtml = (k,label,cls) => `<div class="col"><div class="col-hd ${cls}">${label}<span class="col-c">${C[k].length}</span></div><div class="col-body">${C[k].join('')}</div></div>`;
+  const inner = `<div class="sprint-hd"><div><div class="sh-name">Sprint 24</div><div class="sh-dates">Oct 19 – Nov 6, 2026 · Day 9 of 15</div></div><div class="sh-prog"><div class="sh-bar"><div class="sh-fill" style="width:${Math.round(nDone/total*100)}%"></div></div><div class="sh-lbl">${nDone} of ${total} stories done</div></div><div class="sh-stats"><div class="sh-stat"><span class="sh-n">${total}</span><span class="sh-sl">Total</span></div><div class="sh-stat"><span class="sh-n" style="color:#107c10">${nDone}</span><span class="sh-sl">Done</span></div><div class="sh-stat"><span class="sh-n" style="color:#ca5010">${nDev}</span><span class="sh-sl">In Dev</span></div><div class="sh-stat"><span class="sh-n" style="color:#0078d4">${nReady}</span><span class="sh-sl">Ready</span></div></div></div>
+  <div class="board-tb"><div class="tb-pick">Sprint 24 ▾</div><div class="tb-f">⊟ Filter</div><div class="tb-f">👥 Group by: People</div><div class="tb-hint">${hint}</div></div>
+  <div class="board">${colHtml('backlog','Backlog','')}${colHtml('ready','Ready for Dev','ready')}${colHtml('dev','In Dev','dev')}${colHtml('done','Done','done')}</div>`;
+  $('v-board').innerHTML = adoChrome(1, '<a>Boards</a><span class="sep">›</span><a>Contoso Team</a><span class="sep">›</span><a>Sprints</a><span class="sep">›</span><span class="cur">Sprint 24</span>', inner);
+}
+
+// ── work item modal ──
+function cmt(author, ini, when, body, bot){
+  return `<div class="cmt"><div class="cmt-hd"><div class="cmt-av"${bot?'':' style="background:#d4a017"'}>${ini}</div><div><div class="cmt-au">${author}</div><div class="cmt-when">${when}</div></div>${bot?'<span class="cmt-bot">[Bot]</span>':''}</div><div class="cmt-body">${body}</div></div>`;
+}
+function openStory(){
+  const col = ST.merged ? ['Done','done'] : ST.specMerged ? ['In Dev','dev'] : ['Ready',''];
+  const sc = STORY.scores;
+  const acs = STORY.acs.map((a,i) => ST.prebuild ? `<li class="ac-item ok">${a}<span class="ac-score">T${sc[i][0]} C${sc[i][1]} S${sc[i][2]}</span></li>` : `<li class="ac-item">${a}</li>`).join('');
+  let disc = '', n = 0;
+  if(ST.prebuild){ n++; disc += cmt('AC/DC · /prebuild','CC','just now · written via MCP (wit_work_item_comment_write)',`AC Verification: READY ✓ · Verified by: Dev · ${today} · All 4 ACs pass. @PO, confirm approved for dev.`,1); }
+  if(ST.qe){ n += 2; disc += cmt('AC/DC · /qe','QE','just now · written via MCP (wit_work_item_comment_write)',`QE Story Readiness: READY ✓ · QE · ${today} · All 5 criteria pass.`,1) + cmt('AC/DC · /qe','QE','just now · written via MCP (wit_work_item_comment_write)',`Test Cases: Created · QE · ${today} · Created: 6101, 6102, 6103, 6104 · Total: 4`,1); }
+  if(ST.merged){ n++; disc += cmt('Tech Arch Lead','TA','just now','LGTM. Clean implementation. ARIA labels good, empty state handled. Approved and merged 👍',0); }
+  const prs = (ST.spec ? `<div class="rail-link" onclick="closeStory();prSel='spec';setView('pr')"><span class="rl-ic" style="background:#6b39bf">PR</span><span class="rl-id">!4421</span><span class="rl-t">[SPEC] ${ST.specMerged?'merged':'open'}</span></div>` : '') + (ST.pr ? `<div class="rail-link" onclick="closeStory();prSel='code';setView('pr')"><span class="rl-ic" style="background:#6b39bf">PR</span><span class="rl-id">!4456</span><span class="rl-t">[CODE] ${ST.merged?'merged':'open'}</span></div>` : '') || '<div class="rail-empty">No linked pull requests.</div>';
+  const tcs = ST.qe ? STORY.tcs.map((t,i) => `<div class="rail-link"><span class="rl-ic" style="background:#f6b26b">TC</span><span class="rl-id">TC-${6101+i}</span><span class="rl-t">${t}</span></div>`).join('') : '<div class="rail-empty">No test cases yet. QE runs /qe, any time.</div>';
+  const uts = ST.spec ? UNIT_TESTS.map(u => `<div class="rail-link"><span class="rl-ic" style="background:#107c10">UT</span><span class="rl-t">${u[0]}</span><span class="rl-st${ST.build?'':' plan'}">${ST.build ? u[1] : 'planned'}</span></div>`).join('') : '<div class="rail-empty">Appears once /update-spec adds test requirements.</div>';
+  $('modal').innerHTML = `<div class="m-hd"><div class="m-crumb"><span class="wi-ic">US</span><span style="color:#605e5c">User Story</span><span style="color:#c8c6c4">·</span><span class="rl-id">US-1042</span><span style="color:#c8c6c4">·</span><span style="color:#a19f9d">Contoso › Sprint 24</span><div class="close" onclick="closeStory()">✕</div></div><div class="m-title">${STORY.title}</div></div>
+  ${ST.prebuild ? '<div class="m-banner">🤖 This work item has been updated by AC/DC (Claude Code via the Azure DevOps MCP).</div>' : ''}
+  <div class="m-body"><div class="m-left">
+    <div class="m-meta"><div class="m-f"><span class="m-fl">Assigned To</span><span class="m-fv">Developer</span></div><div class="m-f"><span class="m-fl">State</span><span class="m-fv"><span class="st ${col[1]}">${col[0]}</span></span></div><div class="m-f"><span class="m-fl">Area</span><span class="m-fv">${STORY.area}</span></div><div class="m-f"><span class="m-fl">Iteration</span><span class="m-fv">${STORY.iter}</span></div><div class="m-f"><span class="m-fl">Comments</span><span class="m-fv">${n}</span></div></div>
+    <div class="m-sec"><div class="m-sl">Description</div><div class="m-desc">${STORY.desc}</div></div>
+    <div class="m-sec"><div class="m-sl">Acceptance Criteria${ST.prebuild?'<span class="tag">✓ scored by /prebuild</span>':''}</div><ul class="ac-list">${acs}</ul>${ST.prebuild?'':'<div class="disc-empty" style="margin-top:8px">Not verified yet. The developer runs /prebuild in Agent Run.</div>'}</div>
+    <div class="m-sec"><div class="m-sl">Discussion</div>${disc || '<div class="disc-empty">No comments yet.</div>'}</div>
+  </div><div class="m-right">
+    <div class="rail-sec"><div class="rail-h">Planning</div><div class="rail-field"><span class="k">Story Points</span><span>5</span></div><div class="rail-field"><span class="k">Priority</span><span>2</span></div></div>
+    <div class="rail-sec"><div class="rail-h">Development</div>${prs}</div>
+    <div class="rail-sec"><div class="rail-h">Spec</div>${ST.prebuild?'<div class="rail-link" onclick="closeStory();setView(\'run\');openFile(\'spec.MD\')"><span class="rl-ic" style="background:#13518f">MD</span><span class="rl-t">1042/spec.MD</span></div>':'<div class="rail-empty">No spec yet.</div>'}</div>
+    <div class="rail-sec"><div class="rail-h">Test Cases (ADO, from /qe)</div>${tcs}</div>
+    <div class="rail-sec"><div class="rail-h">Unit tests (from the spec)</div>${uts}</div>
+  </div></div>`;
+  $('backdrop').classList.add('open');
+}
+function closeStory(){ $('backdrop').classList.remove('open'); }
+document.addEventListener('keydown', e => { if(e.key==='Escape'){ closeStory(); closeCompare(); } });
+
+// ═══ PULL REQUEST ═══
+function vote(cls, ini, name, role, v){
+  const vi = {ok:'v-ok',warn:'v-warn',none:'v-none'}[v], vg = {ok:'✓',warn:'!',none:''}[v];
+  return `<div class="rev"><div class="rev-av" style="background:${cls}">${ini}<span class="rev-vote ${vi}">${vg}</span></div><div><div class="rev-name">${name}</div><div class="rev-role">${role}</div></div></div>`;
+}
+function pol(state, t, s){ const ic = {ok:'pol-ok',warn:'pol-warn',info:'pol-info'}[state], g = {ok:'✓',warn:'!',info:'i'}[state]; return `<div class="policy"><span class="pol-ic ${ic}">${g}</span><span class="pol-t">${t}${s?` <span class="s">${s}</span>`:''}</span></div>`; }
+function frow(b,n,a){ return `<div class="frow"><span class="fbadge ${b==='NEW'?'fb-new':'fb-mod'}">${b}</span><span class="fname">${n}</span><span class="fadd">${a}</span></div>`; }
+function fgroup(t,rows){ return `<div class="fgroup"><div class="fgroup-h">${t}</div>${rows.join('')}</div>`; }
+const SPEC_DIR = '.sdd/SPECS/EPIC-2100-Search/1042/';
+const ADV_SPEC = [['NFR Coverage','✓','ARIA labels captured as an NFR'],['Best Practices','✓','follows the documented component patterns'],['Codebase Align','✓','picker lives in the existing FilterSidebar'],['Tag Completeness','✓','all 8 requirement lines tagged'],['AC Traceability','✓','all 4 ACs map to a requirement']];
+const ADV_CODE = [['NFR Implementation','✓','null-safe range handling, ARIA labels present'],['Best Practices','✓','standalone component, OnPush, SCSS per component'],['Codebase Alignment','✓','matches the existing search feature layout'],['Spec Coverage','✓','all 5 requirements and 3 test requirements implemented'],['SQL Safety','N/A','no [SQL] requirements'],['Test Impact','⚠','search.component.spec.ts renders FilterSidebarComponent, unchanged and not in spec']];
+function advHtml(title, rows, verdict){
+  const tr = rows.map(r => `<tr><td style="padding:2px 16px 2px 0;font-family:Consolas,monospace;font-size:12px;white-space:nowrap">${r[0]}</td><td style="padding:2px 10px;font-weight:700;color:${r[1]==='⚠'?'#b8860b':r[1]==='N/A'?'#a19f9d':'#107c10'}">${r[1]}</td><td style="padding:2px 0;color:#605e5c">${r[2]}</td></tr>`).join('');
+  return `<h4>${title}</h4><table style="border-collapse:collapse;margin:4px 0">${tr}</table><p><strong>Verdict: ${verdict}</strong></p>`;
+}
+const REQS = ['DateRangeFilterComponent with start/end inputs and Apply button','Empty state "No results found for this date range"','clearFilters() resets inputs and emits null','Picker in FilterSidebar, stacks below 768px','NFR: ARIA labels on both date inputs','Add date-range-filter.component.spec.ts','Update filter-sidebar.component.spec.ts','Update search.service.spec.ts: filterByDateRange()'];
+function prDef(k){
+  if(k==='spec') return {
+    num:'!4421', title:'[Sprint 24] [SPEC] US-1042 Add date range filter requirements', approved:ST.specApproved, merged:ST.specMerged, files:2,
+    reviewer:['#8764b8','TL','Team Lead','Team Lead'], tags:['spec','US-1042','Sprint 24'],
+    desc:`<span class="sprint-tag">[Sprint 24]</span><h4>Spec Changes: US-1042: ${STORY.title}</h4>
+      <h4>What changed</h4><p>Added 8 requirements: 5 behaviour lines and 3 connected test lines.</p>
+      <h4>Requirements after update</h4><ul>${REQS.map(r => `<li><code>[UI]</code> ${r}</li>`).join('')}</ul>
+      <hr style="border:none;border-top:1px solid #edebe9;margin:12px 0">${advHtml('Adversarial review: SPEC', ADV_SPEC, 'PASS')}
+      <hr style="border:none;border-top:1px solid #edebe9;margin:12px 0"><p style="color:#a19f9d;font-size:12px">Built with AC/DC · Spec: ${SPEC_DIR}spec.MD</p>`,
+    filesHtml: fgroup('Spec · /prebuild + /update-spec',[frow('NEW',SPEC_DIR+'spec.MD','+52'),frow('NEW',SPEC_DIR+'CHANGELOG.md','+6')]),
+    side: vote('#13518f','🤖','sdd-adversarial-review','SPEC · PASS','ok'),
+    pols: pol('ok','Adversarial review (SPEC)','PASS') + pol('ok','Requirements tagged','8 [UI] lines'),
+    reqLabel:'Team Lead', who:'Team Lead'
+  };
+  return {
+    num:'!4456', title:'[Sprint 24] [CODE] US-1042 Add date range filter to search', approved:ST.codeApproved, merged:ST.merged, files:10,
+    reviewer:['#d4a017','TA','Tech Arch Lead','Tech Arch Lead'], tags:['code','US-1042','Sprint 24'],
+    desc:`<span class="sprint-tag">[Sprint 24]</span><h4>Goal</h4><p>${STORY.desc}</p>
+      <h4>Acceptance Criteria</h4><ul style="list-style:none;margin-left:0">${STORY.acs.map((a,i)=>`<li>☑ AC${i+1}. ${a.split(', Then ')[1] ? a.split(', Then ')[1].replace(/^./,c=>c.toUpperCase()) : a}</li>`).join('')}</ul>
+      <h4>Changes Summary</h4><ul><li><code>[UI]</code> + date-range-filter.component.ts / .html / .scss: picker with range selection and ARIA</li><li><code>[UI]</code> + date-range-filter.component.spec.ts: 4 unit tests</li><li><code>[UI]</code> ~ filter-sidebar.component.ts: picker integrated</li><li><code>[UI]</code> ~ filter-sidebar.component.spec.ts: picker renders in sidebar</li><li><code>[UI]</code> ~ search.service.ts: filterByDateRange()</li><li><code>[UI]</code> ~ search.service.spec.ts: filterByDateRange cases</li><li>~ spec.MD, CHANGELOG.md: status and token log</li></ul><p>Total: 10 files (4 added, 6 modified)</p>
+      <h4>Spec PR</h4><p>${PRURL.spec}</p>
+      <hr style="border:none;border-top:1px solid #edebe9;margin:12px 0">${advHtml('Adversarial review: CODE', ADV_CODE, 'PASS WITH WARNINGS')}
+      <hr style="border:none;border-top:1px solid #edebe9;margin:12px 0"><p style="color:#a19f9d;font-size:12px">Built with AC/DC · Spec: ${SPEC_DIR}spec.MD</p>`,
+    filesHtml: fgroup('[UI] Generated · /build',[frow('NEW','src/app/search/date-range-filter.component.ts','+26'),frow('NEW','src/app/search/date-range-filter.component.html','+22'),frow('NEW','src/app/search/date-range-filter.component.scss','+18'),frow('NEW','src/app/search/date-range-filter.component.spec.ts','+41')]) + fgroup('[UI] Modified',[frow('MOD','src/app/search/filter-sidebar.component.ts','+6 −1'),frow('MOD','src/app/search/filter-sidebar.component.spec.ts','+14'),frow('MOD','src/app/search/search.service.ts','+10'),frow('MOD','src/app/search/search.service.spec.ts','+24')]) + fgroup('Spec log',[frow('MOD',SPEC_DIR+'spec.MD','+2 −2'),frow('MOD',SPEC_DIR+'CHANGELOG.md','+6')]),
+    side: vote('#13518f','🤖','sdd-adversarial-review','CODE · PASS WITH WARNINGS','warn'),
+    pols: pol('ok','Unit tests','17 passed') + pol(ST.qe?'ok':'warn','ADO test cases', ST.qe ? '4 linked via /qe' : 'none linked, QE runs /qe') + pol('warn','Adversarial review (CODE)','PASS WITH WARNINGS'),
+    reqLabel:'Tech Arch Lead', who:'Tech Arch Lead'
+  };
+}
+function renderPR(){
+  const has = {spec:ST.spec, code:ST.pr};
+  let inner;
+  if(!has.spec && !has.code){
+    inner = `<div class="pr-scroll"><div class="page"><div class="pr-empty"><div style="font-size:30px">🔀</div><b>No pull requests yet</b><br>AC/DC opens two PRs per story: a <b>Spec PR</b> (from /update-spec) and a <b>Code PR</b> (from /pr).<br>Run the commands in <b>Agent Run</b> and they will appear here.</div></div></div>`;
+  } else {
+    if(!has[prSel]) prSel = has.spec ? 'spec' : 'code';
+    const p = prDef(prSel), k = prSel;
+    const picker = `<div class="pr-picker"><span class="pp-l">Pull requests</span>${['spec','code'].map(x => `<span class="pp-chip${x===k?' active':''}${has[x]?'':' off'}" onclick="${has[x]?`prSel='${x}';renderPR()`:''}">${x==='spec'?'!4421 · SPEC':'!4456 · CODE'}</span>`).join('')}</div>`;
+    const main = prTab==='files' ? `<div class="sec" style="margin-bottom:0">${p.filesHtml}</div>` : `<div class="sec"><div class="sec-h">Description</div><div class="desc">${p.desc}</div></div>
+      <div class="sec" style="margin-bottom:0;border-top:1px solid #edebe9;padding-top:16px"><div class="sec-h">Activity</div>${cmt('AC/DC · '+(k==='spec'?'/update-spec':'/pr'),'CC','created via MCP (repo_pull_request_write) · just now','Opened from the developer\'s local Claude Code session. The adversarial review report is in the description above. '+p.reqLabel+' reviews and approves here in Azure DevOps.',1).replace('animation:flashIn .5s ease both','')}</div>`;
+    inner = `<div class="pr-scroll">${picker}<div class="page">
+      <div style="font-size:12px;color:#605e5c;margin-bottom:12px"><a style="color:#0078d4">Repos</a> › <a style="color:#0078d4">Contoso_Web</a> › <a style="color:#0078d4">Pull requests</a> › ${p.num}</div>
+      ${p.merged ? `<div class="complete-banner">✅ <span><strong>Completed</strong>. Changes merged into <code>staging</code>.${k==='spec'?' The developer can now run /build.':' That is the end of the pipeline.'}</span></div>` : ''}
+      <div class="pr-head"><div class="pr-title-row"><div class="pr-title">${p.title} <span class="num">${p.num}</span></div>
+        <div class="pr-actions"><button class="ado-btn btn-approve${p.approved?' voted':''}" onclick="approvePR('${k}')" ${p.merged||p.approved?'disabled':''}>✓ ${p.approved?'Approved':'Approve as '+p.who}</button><button class="ado-btn btn-complete${p.approved&&!p.merged?' pulse':''}" onclick="completePR('${k}')" ${p.approved&&!p.merged?'':'disabled'} title="${p.approved?'':'Required reviewer has not approved'}">${p.merged?'✓ Completed':'Complete'}</button></div></div>
+        <div class="pr-sub"><span class="pr-status${p.merged?' merged':''}">${p.merged?'Completed':'Active'}</span><span><strong style="color:#201f1e">Developer</strong> requested 1 reviewer · updated just now</span></div>
+        <div class="pr-branches"><span class="branch-pill">⑂ ${BRANCH}</span><span>→</span><span class="branch-pill">⑂ staging</span></div></div>
+      <div class="pr-tabs"><div class="pr-tab${prTab==='ov'?' active':''}" onclick="prTab='ov';renderPR()">Overview</div><div class="pr-tab${prTab==='files'?' active':''}" onclick="prTab='files';renderPR()">Files <span class="cnt">${p.files}</span></div><div class="pr-tab">Updates <span class="cnt">1</span></div><div class="pr-tab">Commits <span class="cnt">1</span></div></div>
+      <div class="pr-body"><div class="pr-main">${main}</div><div class="pr-side">
+        <div class="side-sec"><div class="side-h">Reviewers</div>${vote(p.reviewer[0],p.reviewer[1],p.reviewer[2],p.approved?'Approved':'Required reviewer',p.approved?'ok':'none')}${p.side}</div>
+        <div class="side-sec"><div class="side-h">Work items</div><div class="rail-link" onclick="openStory()"><span class="rl-ic" style="background:#009ccc">US</span><span class="rl-id">US-1042</span><span class="rl-t">Date Range Filter</span></div>${ST.qe?'<div class="rail-link" onclick="openStory()"><span class="rl-ic" style="background:#f6b26b">TC</span><span class="rl-t">Tested By: 4 test cases</span></div>':''}</div>
+        <div class="side-sec"><div class="side-h">Checks &amp; policies</div>${p.pols}${pol(p.approved?'ok':'info','Required reviewer',p.approved?'approved':p.reviewer[3])}</div>
+        <div class="side-sec" style="margin-bottom:0"><div class="side-h">Tags</div>${p.tags.map(t=>`<span class="ptag">${t}</span>`).join('')}</div>
+      </div></div></div></div>`;
+  }
+  $('v-pr').innerHTML = adoChrome(2, '<a>Repos</a><span class="sep">›</span><a>Contoso_Web</a><span class="sep">›</span><span class="cur">Pull requests</span>', inner);
+}
+function approvePR(k){
+  if(k==='spec') ST.specApproved = 1; else ST.codeApproved = 1;
+  renderAll();
+  narr('<b>'+prDef(k).who+' approved.</b> Every policy now passes. Click <b>Complete</b> to merge the '+(k==='spec'?'Spec':'Code')+' PR into staging.');
+}
+function completePR(k){
+  if(k==='spec'){
+    ST.specMerged = 1; renderAll();
+    narr('<b>Spec PR merged.</b> The story card moves to <b>In Dev</b>. The developer can now run <b>/build</b>. It would have stopped here without this approval.', {label:'Back to Agent Run →', fn:()=>{ sel='build'; setView('run'); }});
+  } else {
+    ST.merged = 1; renderAll();
+    narr('<b>Code PR merged, story is Done.</b> That is AC/DC: four developer commands, two human approvals, everything traceable in Azure DevOps.', {label:'See the board →', fn:()=>setView('board')});
+  }
+}
+
+// ═══ VS CODE / AGENT RUN ═══
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function hlTs(l){
+  const i = l.indexOf('//'), code = i>=0 ? l.slice(0,i) : l, com = i>=0 ? l.slice(i) : '';
+  let o = esc(code).replace(/('[^']*')|\b(import|from|export|class|const|return|if|new|describe|it|void|null|this|string|Injectable|Component|Output|EventEmitter)\b/g,(m,s,k) => s ? '<span class="t-s">'+s+'</span>' : '<span class="t-k">'+k+'</span>');
+  if(com) o += '<span class="t-c">'+esc(com)+'</span>';
+  return o || '&nbsp;';
+}
+function hlMd(l){
+  if(/^#{1,6}\s/.test(l)) return '<span class="t-h">'+esc(l)+'</span>';
+  if(/^---$/.test(l)) return '<span class="t-c">---</span>';
+  return (esc(l).replace(/\*\*([^*]+)\*\*/g,'<span class="t-b">**$1**</span>').replace(/\[(UI|BE|SQL)\]/g,'<span class="t-k">[$1]</span>')) || '&nbsp;';
+}
+function pathOf(n){
+  const W = 'Contoso_Web › ', F = 'AcDc_Framework › ';
+  if(n==='spec.MD'||n==='CHANGELOG.md') return W+'.sdd › SPECS › EPIC-2100-Search › 1042 › '+n;
+  if(n==='project.instructions.md') return W+'.github › instructions › '+n;
+  if(n==='.mcp.json') return W+n;
+  if(n==='azdo-settings.json') return W+'.claude › '+n;
+  if(n==='install.ps1') return F+n;
+  if(CMD_DOC[n]) return F+'.claude › commands › '+n;
+  return W+'src › app › search › '+n;
+}
+function hlPs(l){
+  const o = esc(l).replace(/(#.*$)|("[^"]*"|'[^']*')|(\$[A-Za-z_]+)|\b(param|if|else|exit|not)\b|\b([A-Z][a-z]+-[A-Z][A-Za-z]+)\b/g,
+    (m,c,s,v,k,f) => c ? '<span class="t-c">'+c+'</span>' : s ? '<span class="t-s">'+s+'</span>' : v ? '<span class="t-v">'+v+'</span>' : k ? '<span class="t-k">'+k+'</span>' : '<span class="t-f">'+f+'</span>');
+  return o || '&nbsp;';
+}
+function openFile(n){
+  if(!openTabs.includes(n)) openTabs.push(n);
+  curFile = n; fresh.delete(n); renderEditor(); renderTree();
+}
+function renderEditor(){
+  $('etabs').innerHTML = openTabs.map(n => `<div class="etab${n===curFile?' active':''}" onclick="openFile('${n}')">${n.endsWith('.ts')?'🟦':'📄'} ${n}</div>`).join('');
+  if(!curFile){ $('ebc').textContent = ''; $('editor').innerHTML = '<div class="editor-empty">Open a file or run an AC/DC command in the terminal below</div>'; $('sb-lang').textContent = 'Plain Text'; return; }
+  const f = fileData(curFile), hl = {ts:hlTs, json:hlJson, ps1:hlPs}[f.lang] || hlMd;
+  $('ebc').textContent = pathOf(curFile);
+  $('sb-lang').textContent = {ts:'TypeScript', json:'JSON', ps1:'PowerShell'}[f.lang] || 'Markdown';
+  $('editor').innerHTML = f.lines.map((l,i) => `<div class="eline${f.added.includes(i)?' added':''}"><span class="eln">${i+1}</span><span class="ecode">${hl(l)}</span></div>`).join('');
+  $('tl-title').textContent = curFile + ' - AC-DC (Workspace) - Visual Studio Code';
+}
+function changeCount(){ return ST.pr ? 0 : (genFiles.length + modFiles.length) || (ST.spec ? 0 : ST.prebuild ? 2 : 0); }
+function renderTree(){
+  const uncommittedSpec = ST.prebuild && !ST.spec;
+  const gitFor = n => ST.pr ? '' : genFiles.includes(n) ? 'U' : modFiles.includes(n) ? 'M' : '';
+  const R = [];
+  const OPEN = new Set(['install.ps1','.mcp.json','azdo-settings.json','project.instructions.md','spec.MD','CHANGELOG.md','search.service.ts','date-range-filter.component.ts','date-range-filter.component.html','date-range-filter.component.scss','date-range-filter.component.spec.ts','filter-sidebar.component.ts','filter-sidebar.component.spec.ts','search.service.spec.ts','search.component.ts',...Object.keys(CMD_DOC)]);
+  const add = (d,ico,name,git,folder,root) => R.push({d,ico,name,git:git||'',folder,root});
+  // Root 1: the target repo
+  add(0,'▾','CONTOSO_WEB','',1,1);
+  if(ST.install){ add(1,'📄','.mcp.json'); add(1,'▾','.claude','',1); add(2,'📄','azdo-settings.json'); add(1,'📄','CLAUDE.md'); }
+  add(1,'▾','.github','',1);
+  if(ST.install) add(2,'📄','copilot-instructions.md');
+  add(2,'▾','instructions','',1); add(3,'📄','project.instructions.md');
+  if(ST.install){ add(1,'▾','.sdd / SPECS','',1); }
+  if(ST.prebuild){ add(2,'▾','EPIC-2100-Search / 1042','',1); add(3,'📄','spec.MD', uncommittedSpec?'U':gitFor('spec.MD')); add(3,'📄','CHANGELOG.md', uncommittedSpec?'U':gitFor('CHANGELOG.md')); }
+  add(1,'▾','src / app / search','',1);
+  add(2,'📄','search.component.ts');
+  ['date-range-filter.component.ts','date-range-filter.component.html','date-range-filter.component.scss','date-range-filter.component.spec.ts'].filter(n => genFiles.includes(n)).forEach(n => add(2,'📄',n,gitFor(n)));
+  add(2,'📄','filter-sidebar.component.ts',gitFor('filter-sidebar.component.ts'));
+  add(2,'📄','filter-sidebar.component.spec.ts',gitFor('filter-sidebar.component.spec.ts'));
+  add(2,'📄','search.service.ts',gitFor('search.service.ts'));
+  add(2,'📄','search.service.spec.ts',gitFor('search.service.spec.ts'));
+  // Root 2: the AC/DC framework folder (commands and skills live here)
+  add(0,'▾','ACDC_FRAMEWORK','',1,1);
+  add(1,'▾','.claude / commands','',1); Object.keys(CMD_DOC).forEach(n => add(2,'📄',n));
+  add(1,'▸','skills','',1); add(1,'▸','scripts','',1); add(1,'▸','templates','',1);
+  add(1,'📄','install.ps1');
+  $('tree').innerHTML = R.map(r => `<div class="row${r.folder?' folder':''}${r.root?' root':''}${r.name===curFile&&!r.folder?' active':''}${fresh.has(r.name)?' flash':''}" style="padding-left:${8+r.d*14}px" ${OPEN.has(r.name)&&!r.folder?`onclick="openFile('${r.name}')"`:''}><span class="ico">${r.ico}</span><span class="nm${r.git?' nm-'+r.git:''}">${r.name}</span>${r.git?`<span class="git git-${r.git}">${r.git}</span>`:''}</div>`).join('');
+  const c = changeCount(), b = $('scm-badge'); b.textContent = c; b.style.display = c ? 'flex' : 'none';
+  $('sb-changes').textContent = c + (c===1?' change':' changes'); $('sb-branch').textContent = '⑂ ' + branch;
+}
+function renderRunctx(){
+  const label = c => c==='install' ? 'install.ps1' : '/'+c;
+  const chips = ['install','prebuild','qe','update-spec','build','pr'].map(c => {
+    const done = isDone(c), lock = !done && gate(c);
+    return `<span class="rc-chip${c===sel?' sel':''}${done?' done':''}${lock?' lock':''}" onclick="selCmd('${c}')">${label(c)}<span class="rc-who">${CMDS[c].who}</span>${done?'✓':lock?'🔒':''}</span>`;
+  }).join('');
+  $('runctx').innerHTML = `<span class="rc-l">Story</span><span class="rc-chip" style="cursor:default">US-1042</span><span class="rc-l" style="margin-left:8px">Command</span>${chips}<button class="rc-run" onclick="runSel()">${running?'⏩ Skip animation':sel==='install'?'▶ Run install.ps1 (one-time setup)':'▶ Run /'+sel+' 1042'}</button>`;
+}
+function renderRunUI(){ renderRunctx(); renderTree(); renderEditor(); }
+function selCmd(c){ if(running) return; sel = c; renderRunctx(); }
+function setRunning(on, cmd){
+  running = on;
+  $('sb-run').innerHTML = on ? '<span class="spin"></span>' + (cmd==='install' ? 'Running install.ps1' : 'Agent: running /'+cmd) : 'Agent: idle';
+  if(cmd) { lastModel = CMDS[cmd].model; $('sb-model').textContent = 'Model: ' + lastModel; }
+  renderRunctx();
+}
+
+// ── MCP bridge: Claude Code <-> MCP server <-> Azure DevOps ──
+function setStrip(){
+  ['n-cc','n-mcp','n-ado'].forEach(id => $(id).classList.toggle('off', !mcpUp));
+  $('n-mcp').querySelector('small').textContent = 'npx @azure-devops/mcp' + (mcpUp ? ' · ' + TOOL_COUNT + ' tools' : '');
+  if(!mcpUp) $('mcpNow').textContent = 'MCP server not started. It spawns the first time a command needs Azure DevOps.';
+}
+async function hop(id, back, w){
+  const l = $(id); l.className = 'mcp-link ' + (back ? 'back' : 'fwd') + (w ? ' w' : '');
+  await sleep(280); l.className = 'mcp-link';
+}
+async function bridge(back, w){
+  const m = $('n-mcp'), d = $('n-ado'), c = $('n-cc');
+  if(!back){ c.classList.add('hot'); await hop('l1', 0, w); c.classList.remove('hot'); m.classList.add('hot'); await hop('l2', 0, w); m.classList.remove('hot'); d.classList.add('hot'); await sleep(200); }
+  else { await hop('l2', 1, w); d.classList.remove('hot'); m.classList.add('hot'); await hop('l1', 1, w); m.classList.remove('hot'); c.classList.add('hot'); await sleep(150); c.classList.remove('hot'); }
+}
+async function mcpEnsure(){
+  if(mcpUp) return;
+  addLine('<d>[mcp] spawning: npx -y @azure-devops/mcp ContosoOrg -a azcli</d>'); await sleep(300);
+  addLine('<d>[mcp] auth: azcli, using your az login session (Entra ID token)</d>'); await sleep(250);
+  addLine('<g>[mcp] connected</g> <d>· ' + TOOL_COUNT + ' tools registered as mcp__azure-devops__* (see the MCP Tools tab)</d>');
+  mcpUp = true; setStrip();
+  narr('<b>First Azure DevOps call.</b> Claude Code just started the MCP server over stdio. Watch the strip above: every read (blue) and write (yellow) travels Claude Code, then MCP server, then Azure DevOps.');
+  await sleep(300);
+}
+async function mcpCall(a){
+  const [tool, args, kind, res, ms, view] = a.split('|');
+  await mcpEnsure();
+  addLine('<o>⚡</o> <c>mcp__azure-devops__' + tool + '</c> <d>{' + args + '}</d>' + (kind==='W' ? ' <o>[write]</o>' : ' <d>[read]</d>'));
+  $('mcpNow').innerHTML = '<span class="' + kind.toLowerCase() + '">' + (kind==='W' ? 'WRITE' : 'READ') + '</span> <b>' + tool + '</b> in flight...';
+  await bridge(0, kind==='W');
+  await sleep(+ms / 3);
+  await bridge(1, kind==='W');
+  addLine('   <g>←</g> ' + res + ' <d>· ' + ms + ' ms</d>');
+  MCPLOG.push({n:MCPLOG.length+1, tool, args, kind, res, ms, view});
+  $('mcpNow').innerHTML = '<span class="' + kind.toLowerCase() + '">' + (kind==='W' ? 'WRITE' : 'READ') + '</span> <b>' + tool + '</b>: ' + res + ' · ' + ms + ' ms';
+  renderMcpLog(); renderTools();
+}
+function viewInAdo(v){
+  if(v==='board'){ setView('board'); openStory(); }
+  else if(v && v.startsWith('pr:')){ prSel = v.slice(3); setView('pr'); }
+}
+function renderMcpLog(){
+  $('mcpCnt').textContent = MCPLOG.length;
+  $('mcplog').innerHTML = MCPLOG.length
+    ? '<table><tr><th>#</th><th>Type</th><th>Tool (mcp__azure-devops__)</th><th>Arguments</th><th>Result</th><th>ms</th><th>In ADO</th></tr>' + MCPLOG.map(c => `<tr><td>${c.n}</td><td><span class="kind ${c.kind}">${c.kind==='W'?'WRITE':'READ'}</span></td><td class="tool">${c.tool}</td><td class="args">${esc(c.args)}</td><td>${c.res}</td><td>${c.ms}</td><td>${c.view ? `<a onclick="viewInAdo('${c.view}')">see it in ADO ↗</a>` : '<span style="color:#555">read only</span>'}</td></tr>`).join('') + '</table>'
+    : '<div class="mcp-empty">No MCP calls yet. The server starts the first time a command needs Azure DevOps.</div>';
+}
+function panelTab(t){
+  $('pt-term').classList.toggle('active', t==='term'); $('pt-mcp').classList.toggle('active', t==='mcp'); $('pt-tools').classList.toggle('active', t==='tools');
+  $('term').classList.toggle('hide', t!=='term'); $('mcplog').classList.toggle('show', t==='mcp'); $('toolslog').classList.toggle('show', t==='tools');
+}
+function renderTools(){
+  const calls = {}; MCPLOG.forEach(c => { calls[c.tool] = (calls[c.tool] || 0) + 1; });
+  const used = Object.keys(MCP_USED).length;
+  $('toolsCnt').textContent = TOOL_COUNT;
+  const rows = MCP_TOOLS.map(([g, list]) => {
+    const L = list.filter(([n]) => toolsAll || MCP_USED[n]);
+    if(!L.length) return '';
+    return `<tr class="tg"><td colspan="4">${g}</td></tr>` + L.map(([n, d]) => {
+      const u = MCP_USED[n], k = calls[n] || 0;
+      return `<tr class="${u?'tu':'tx'}"><td class="tool">${n}</td><td>${d}</td><td>${u ? u.map(c => '<span class="tcmd">/'+c+'</span>').join('') : '<span style="color:#555">not used by AC/DC</span>'}</td><td><span class="tcalls${k?'':' none'}">${k ? '● '+k+' call'+(k>1?'s':'') : '-'}</span></td></tr>`;
+    }).join('');
+  }).join('');
+  $('toolslog').innerHTML = `<div class="tools-bar"><button class="tb${toolsAll?'':' on'}" onclick="toolsAll=false;renderTools()">Used by AC/DC (${used})</button><button class="tb${toolsAll?' on':''}" onclick="toolsAll=true;renderTools()">All ${TOOL_COUNT} tools</button><span class="note">Names from the connected azure-devops MCP server. Descriptions are summarised.</span></div><table><tr><th>Tool (mcp__azure-devops__)</th><th>What it does</th><th>Used in</th><th>Calls this run</th></tr>${rows}</table>`;
+}
+function runInstall(){ if(running) return; panelTab('term'); sel = 'install'; runSel(); }
+function hlJson(l){
+  return esc(l).replace(/("(?:[^"\\]|\\.)*")(\s*:)?/g, (m, s, c) => c ? '<span class="t-h">' + s + '</span>' + c : '<span class="t-s">' + s + '</span>') || '&nbsp;';
+}
+
+function addLine(html, cls){ const d = document.createElement('div'); d.className = 'ln ' + (cls||''); d.innerHTML = html; $('term').appendChild(d); $('term').scrollTop = 1e9; return d; }
+async function typeLine(text){
+  const d = addLine('<span class="pm">❯</span> <span class="tx"></span>', 'user'), tx = d.querySelector('.tx');
+  for(const ch of text){ tx.textContent += ch; await sleep(16); }
+}
+function setState(k){
+  ST[k] = 1;
+  if(LOGMAP[k] && !LOG.some(e => e.tag === LOGMAP[k][0])){ const g = LOGMAP[k]; LOG.push({tag:g[0], m:g[1], t:g[2], s:g[3]}); }
+  if(k==='prebuild'){ fresh.add('spec.MD'); fresh.add('CHANGELOG.md'); }
+  if(k==='install'){ ['.mcp.json','azdo-settings.json','CLAUDE.md','copilot-instructions.md'].forEach(n => fresh.add(n)); }
+  renderProg(); renderBoard(); renderPR(); renderTree(); renderRunctx();
+  if(curFile) renderEditor();
+}
+async function exec(l){
+  if(l[0] !== '@'){ addLine(l); await sleep(/Step/.test(l) ? 260 : 100); return; }
+  const i = l.indexOf(':'), ev = l.slice(1, i), a = l.slice(i+1);
+  if(ev==='ask'){ await sleep(250); await typeLine(a); await sleep(200); }
+  else if(ev==='open'){ if(a.endsWith(':full')) ST.specdraft = 1; openFile(a.replace(':full','')); }
+  else if(ev==='state') setState(a);
+  else if(ev==='branch'){ branch = a; renderTree(); }
+  else if(ev==='gen'){ genFiles.push(a); fresh.add(a); openFile(a); }
+  else if(ev==='mod'){ modFiles.push(a); fresh.add(a); openFile(a); }
+  else if(ev==='mcp') await mcpCall(a);
+}
+async function runSel(){
+  if(running){ skip = true; return; }
+  const cmd = sel; skip = false; setRunning(true, cmd);
+  if($('term').children.length) addLine('<d>────────────────────────────────────────────────────────────</d>');
+  await sleep(150); await typeLine(cmd==='install' ? '.\\install.ps1 -OrgName ContosoOrg' : '/' + cmd + ' ' + CMDS[cmd].arg); await sleep(250);
+  if(cmd!=='install' && !ST.install){ ST.install = 1; fresh.add('.mcp.json'); renderTree(); addLine('<d>(AC/DC was already installed in this repo earlier: .mcp.json and azdo-settings.json are present)</d>'); }
+  const g = isDone(cmd) ? '' : gate(cmd);
+  if(g){
+    addLine('<r>✖ Stopped:</r> ' + g);
+    if(cmd==='build' && ST.spec) narr('<b>/build stopped on purpose</b>: that is the human gate. The Team Lead has to approve the Spec PR in Azure DevOps first.', {label:'Go to Spec PR →', fn:()=>{ prSel='spec'; setView('pr'); }});
+    else narr('<b>Out of order.</b> '+g);
+  } else if(cmd==='pr' && !ST.build){
+    addLine('<d>[simulation] /pr has no gate of its own, but there is nothing to review yet (git diff is empty). Run /build first.</d>');
+    narr('<b>Out of order.</b> /pr has no gate of its own, but there is nothing to review until /build has generated code.');
+  } else if(isDone(cmd)){
+    addLine('<g>✓</g> US-1042 is already up to date for /' + cmd + ' in this run. <d>(↺ Reset to replay)</d>');
+  } else {
+    for(const l of SCRIPTS[cmd]()) await exec(l);
+    onDone(cmd);
+  }
+  skip = false; setRunning(false); sel = nextCmd(); renderRunctx(); renderProg();
+}
+function onDone(cmd){
+  const story = {label:'View story in ADO →', fn:()=>{ setView('board'); openStory(); }};
+  if(cmd==='install') narr('<b>Setup done.</b> <b>install.ps1</b> only wrote config into the target repo (<b>.mcp.json</b>, <b>azdo-settings.json</b>, CLAUDE.md). The commands and skills stay in the framework folder, which is the second root in the Explorer. Then <b>az login</b> gave the MCP server its token.', {label:'Show the MCP strip →', fn:()=>$('howBox').classList.add('show')});
+  else if(cmd==='prebuild') narr('<b>/prebuild done.</b> The AC report was posted to US-1042 and <b>spec.MD</b> was created in the repo. Next the developer runs <b>/update-spec</b>. Meanwhile <b>QE can run /qe at any time</b>, in parallel, to create the ADO test cases.', {label:'Run /qe now →', fn:()=>{ sel='qe'; runSel(); }});
+  else if(cmd==='qe') narr('<b>/qe done.</b> QE approved and 4 ADO test cases were created and linked to the story. It ran in parallel with dev, so nothing was waiting on it. Dev continues with <b>/update-spec</b>.', story);
+  else if(cmd==='update-spec') narr('<b>Spec PR !4421 opened.</b> Requirements were tagged and adversarially reviewed. Now a human gate: the Team Lead reviews it in Azure DevOps.', {label:'Open Spec PR →', fn:()=>{ prSel='spec'; setView('pr'); }});
+  else if(cmd==='build') narr('<b>Code generated</b> from the merged spec. New files are marked <b>U</b>, edited ones <b>M</b> in the Explorer. Tests ran per file. Next: <b>/pr</b>.');
+  else if(cmd==='pr') narr('<b>Code PR !4456 opened</b> with the changes summary and adversarial review in its description. The Tech Arch Lead approves it in Azure DevOps.', {label:'Open Code PR →', fn:()=>{ prSel='code'; setView('pr'); }});
+}
+
+// ── manual vs AC/DC comparison ──
+const CMP = [
+  ['Check the story','Read the story in ADO and judge by eye whether the ACs are testable and complete.','<code>/prebuild</code> scores every AC (Testable, Clear, Scoped), reads the comments and attachments, and posts the verdict on the story.'],
+  ['Write the spec','Copy ACs into a document, write requirements by hand, decide the UI, backend and SQL split yourself.','<code>/update-spec</code> takes plain English, asks clarifying questions, auto-tags <code>[UI]</code>/<code>[BE]</code>/<code>[SQL]</code> and finds the connected tests.'],
+  ['Review the spec','A reviewer reads the document. How thorough the review is depends on who has time.','An adversarial review runs before the Spec PR opens, and the Team Lead approves it in ADO as a hard gate.'],
+  ['Write the code','Read the story, the spec if there is one, then the codebase conventions, then start.','<code>/build</code> refuses to run until the Spec PR is merged, then follows the patterns in <code>project.instructions.md</code>.'],
+  ['Tests','Hunt for existing tests the change might break. QE writes test cases in ADO by hand.','Connected tests are found at spec time. <code>/qe</code> creates the ADO test cases and links them to the story.'],
+  ['Open the PR','Hand-write the description, summarise the changes, link the work items.','<code>/pr</code> builds the changes summary and the review report into the description and opens the PR.'],
+  ['Keep ADO in sync','Switch between VS Code, ADO and documents, and paste results back into the story.','The MCP server reads and writes ADO straight from the terminal, so comments, test cases and PRs land on the story.'],
+  ['Traceability','Reconstructed after the fact, if at all.','<code>spec.MD</code>, <code>CHANGELOG.md</code> and the ADO links are created as the work happens.']
+];
+function showCompare(){
+  hideNarr();
+  $('cmpBody').innerHTML = CMP.map(r => `<div class="cmp-row"><div class="cmp-k">${r[0]}</div><div class="cmp-m">${r[1]}</div><div class="cmp-a">${r[2]}</div></div>`).join('');
+  $('cmpBackdrop').classList.add('open');
+}
+function closeCompare(){
+  $('cmpBackdrop').classList.remove('open');
+  if(introPending){ introPending = false; welcome(); }
+}
+function welcome(){
+  narr('Welcome, this is the <b>Sprint Board</b>. US-1042 is <b>Ready</b> for dev. Open the story, then switch to <b>Agent Run</b>. It starts with the one-time install, then runs the AC/DC pipeline.', {label:'Open story →', fn:openStory});
+}
+
+function resetAll(){
+  LOG = []; ST = {...ST0}; sel = 'install'; running = false; skip = false; curFile = ''; openTabs = []; genFiles = []; modFiles = []; fresh = new Set(); branch = 'staging'; prSel = 'spec'; prTab = 'ov';
+  mcpUp = false; MCPLOG = []; setStrip(); renderMcpLog(); toolsAll = false; renderTools(); panelTab('term'); $('howBox').classList.remove('show');
+  $('term').innerHTML = ''; $('sb-model').textContent = 'Model: -'; $('sb-run').textContent = 'Agent: idle'; $('tl-title').textContent = 'AC-DC (Workspace) - Visual Studio Code';
+  closeStory(); setView('board');
+  welcome();
+}
+let introPending = false;
+resetAll();
+introPending = true; showCompare();
+</script>
+</body>
+</html>
