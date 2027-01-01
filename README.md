@@ -6,6 +6,13 @@ Software engineer working across Angular, Python, SQL Server and AWS, with a foc
 
 **Contact:** Jaysonzhin09@gmail.com | [LinkedIn](https://www.linkedin.com/in/jayson-banjawan-0b847b28b) | Manila, Philippines
 
+## At a glance
+
+- **Role:** Software Engineer, 2+ years in enterprise delivery (Angular front end, Python batch services, SQL Server)
+- **Strengths:** automation, test coverage, security fixes, AI-assisted development (Claude Code, GitHub Copilot, MCP)
+- **Open to:** AI-assisted development and automation roles
+- **Based in:** Manila, Philippines
+
 > Work from my employer is described as **case studies only**. No source code, data, hostnames or internal identifiers are included, and teammates are credited by role. Figures come from repository history and test suites as of December 2026.
 
 ## What is here
